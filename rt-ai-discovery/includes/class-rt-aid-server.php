@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
  * it answers before WordPress runs; that case is a conflict the wizard reports
  * (FR-27, FR-31).
  */
-class RT_LLMS_Server {
+class RT_AID_Server {
 
 	const FILES = array(
 		'/llms.txt'      => 'short',
@@ -33,10 +33,12 @@ class RT_LLMS_Server {
 			exit;
 		}
 
-		$row = RT_LLMS_Cache::get( $key );
-		if ( ! $row ) {
-			RT_LLMS_Cache::rebuild();
-			$row = RT_LLMS_Cache::get( $key );
+		$row = RT_AID_Cache::get( $key );
+		// Before the first complete nightly pass most pages are unfetched and
+		// excluded, so an on-demand build would publish a near-empty file.
+		if ( ! $row && (int) get_option( 'rt_llms_last_run', 0 ) ) {
+			RT_AID_Cache::rebuild();
+			$row = RT_AID_Cache::get( $key );
 		}
 		if ( ! $row ) {
 			// Build failed or another process is still building: ask crawlers to retry.
@@ -51,14 +53,14 @@ class RT_LLMS_Server {
 
 		$etag     = '"' . $row['hash'] . '"';
 		$modified = gmdate( 'D, d M Y H:i:s', (int) $row['time'] ) . ' GMT';
-		$max_age  = (int) RT_LLMS_Settings::get()['max_age'];
+		$max_age  = (int) RT_AID_Settings::get()['max_age'];
 
 		header( 'Content-Type: text/plain; charset=utf-8' );
 		header( 'Cache-Control: public, max-age=' . $max_age );
 		header( 'ETag: ' . $etag );
 		header( 'Last-Modified: ' . $modified );
 		header( 'X-Content-Type-Options: nosniff' );
-		header( 'X-RT-LLMS: ' . RT_LLMS_VERSION );
+		header( 'X-RT-LLMS: ' . RT_AID_VERSION );
 
 		$inm = isset( $_SERVER['HTTP_IF_NONE_MATCH'] ) ? trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_IF_NONE_MATCH'] ) ) ) : '';
 		$ims = isset( $_SERVER['HTTP_IF_MODIFIED_SINCE'] ) ? strtotime( sanitize_text_field( wp_unslash( $_SERVER['HTTP_IF_MODIFIED_SINCE'] ) ) ) : false;

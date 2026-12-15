@@ -1,0 +1,61 @@
+<?php
+/**
+ * Plugin Name: RT AI Discovery
+ * Plugin URI:  https://realtimecollege.co.il
+ * Description: Helps AI bots and agents discover the site: /llms.txt and /llms-full.txt, AI-bot rules in robots.txt, AI-bot visit counters. See docs/rt-llms-txt/SRS.md.
+ * Version:     0.4.5
+ * Author:      Real Time College
+ * License:     GPL-2.0-or-later
+ * Text Domain: rt-ai-discovery
+ * Requires PHP: 7.4
+ * Requires at least: 6.0
+ *
+ * Changelog:
+ *   0.4.5 - Fallback request uses ?page_id=ID for pages so is_page() rules (noindex thank-you pages) apply; stored page reads from earlier versions count as unread and are re-read.
+ *   0.4.4 - Elementor templates and other builder/utility post types are never listed. Page reading: on a 404 for the site's own host, retry through /?post_type=..&p=ID; failed pages show their URLs and the answering server.
+ *   0.4.3 - Page reading: on a certificate error for the site's own host, retry once without verification (fixes self-signed loopback certificate).
+ *   0.4.2 - Record why a page read failed and show it in the status panel; the button also retries failed pages.
+ *   0.4.1 - One settings page (Settings -> AI Discovery) with tabs; progress counter and "Read next pages now" button for the page-reading pass.
+ *   0.4.0 - AI bot log (Settings -> AI bot log, off by default): daily counters per claimed bot for llms.txt, robots.txt and HTML pages. uninstall.php removes data on delete.
+ *   0.3.1 - Fail closed: unfetched or failed pages stay out of llms.txt; no on-demand build before the first full pass; fetch batch 25 with a 40 s budget; TLS verification on.
+ *   0.3.0 - Renamed from RT LLMs.txt; AI-bot rules in robots.txt (Settings -> AI bots).
+ *   0.2.0 - Settings page (Settings -> LLMs.txt: title, summary, facts, post
+ *           types, run hour, cache lifetime, description lengths, status, run
+ *           log, preview, regenerate) and per-post meta box (exclude, featured).
+ *   0.2.0 - Skeleton: serving (FR-1..FR-6), builder, cache, nightly job and
+ *           immediate removal (FR-23, FR-24, FR-24a), meta-tag fetcher (FR-10).
+ *           Not yet built: setup wizard, settings page, domain taxonomy,
+ *           facts (FR-33), conflict detection, tests.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+define( 'RT_AID_VERSION', '0.4.5' );
+define( 'RT_AID_DIR', plugin_dir_path( __FILE__ ) );
+
+require_once RT_AID_DIR . 'includes/class-rt-aid-settings.php';
+require_once RT_AID_DIR . 'includes/class-rt-aid-fetcher.php';
+require_once RT_AID_DIR . 'includes/class-rt-aid-builder.php';
+require_once RT_AID_DIR . 'includes/class-rt-aid-cache.php';
+require_once RT_AID_DIR . 'includes/class-rt-aid-server.php';
+require_once RT_AID_DIR . 'includes/class-rt-aid-scheduler.php';
+require_once RT_AID_DIR . 'includes/class-rt-aid-admin.php';
+require_once RT_AID_DIR . 'includes/class-rt-aid-metabox.php';
+require_once RT_AID_DIR . 'includes/class-rt-aid-robots.php';
+require_once RT_AID_DIR . 'includes/class-rt-aid-botlog.php';
+
+RT_AID_Fetcher::init();
+RT_AID_Server::init();
+RT_AID_Scheduler::init();
+RT_AID_Robots::init();
+RT_AID_Botlog::init();
+
+if ( is_admin() ) {
+	RT_AID_Admin::init();
+	RT_AID_Metabox::init();
+}
+
+register_activation_hook( __FILE__, array( 'RT_AID_Scheduler', 'activate' ) );
+register_activation_hook( __FILE__, array( 'RT_AID_Botlog', 'activate' ) );
+register_deactivation_hook( __FILE__, array( 'RT_AID_Scheduler', 'deactivate' ) );
+register_deactivation_hook( __FILE__, array( 'RT_AID_Botlog', 'deactivate' ) );

@@ -5,7 +5,7 @@ defined( 'ABSPATH' ) || exit;
  * Stores each generated file (FR-23). Options, not transients: the files are
  * large and must survive object-cache flushes. autoload is off.
  */
-class RT_LLMS_Cache {
+class RT_AID_Cache {
 
 	const KEYS = array( 'short', 'full' );
 
@@ -33,7 +33,7 @@ class RT_LLMS_Cache {
 			return false;
 		}
 		try {
-			$builder = new RT_LLMS_Builder( RT_LLMS_Settings::get() );
+			$builder = new RT_AID_Builder( RT_AID_Settings::get() );
 			foreach ( self::KEYS as $key ) {
 				$text = $builder->build( $key );
 				$old  = self::get( $key );

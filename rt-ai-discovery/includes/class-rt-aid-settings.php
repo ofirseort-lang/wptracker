@@ -6,7 +6,7 @@ defined( 'ABSPATH' ) || exit;
  * discovered from the site, and the wizard (not built yet) lets the installer
  * change them.
  */
-class RT_LLMS_Settings {
+class RT_AID_Settings {
 
 	const OPTION = 'rt_llms_settings';
 
@@ -26,7 +26,18 @@ class RT_LLMS_Settings {
 
 	public static function get() {
 		$saved = get_option( self::OPTION, array() );
-		return wp_parse_args( is_array( $saved ) ? $saved : array(), self::defaults() );
+		$out   = wp_parse_args( is_array( $saved ) ? $saved : array(), self::defaults() );
+		// Template/utility types are never published, even if an older save included them.
+		$out['post_types'] = array_values( array_diff( (array) $out['post_types'], self::excluded_post_types() ) );
+		return $out;
+	}
+
+	/** Post types that are public but are page-builder templates or other plumbing, not content. */
+	public static function excluded_post_types() {
+		return (array) apply_filters(
+			'rt_aid_excluded_post_types',
+			array( 'attachment', 'elementor_library', 'e-floating-buttons', 'elementor_font', 'elementor_icons', 'elementor_snippet', 'rank_math_schema', 'wp_block', 'wp_template', 'wp_template_part', 'wp_navigation', 'wp_global_styles' )
+		);
 	}
 
 	/** Validate and store the settings form (FR-22). Unknown keys are ignored. */
@@ -76,7 +87,9 @@ class RT_LLMS_Settings {
 	/** All public, viewable post types except attachments (FR-7). */
 	public static function discover_post_types() {
 		$types = get_post_types( array( 'public' => true, 'publicly_queryable' => true ), 'names' );
-		unset( $types['attachment'] );
+		foreach ( self::excluded_post_types() as $skip ) {
+			unset( $types[ $skip ] );
+		}
 		// Pages are public but not "publicly_queryable" on some setups.
 		if ( post_type_exists( 'page' ) ) {
 			$types['page'] = 'page';

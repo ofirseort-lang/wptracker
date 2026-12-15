@@ -5,7 +5,7 @@ defined( 'ABSPATH' ) || exit;
  * Per-post controls (FR-21): exclude from the files, and mark as featured in
  * the curated llms.txt. The domain selector arrives with the taxonomy.
  */
-class RT_LLMS_Metabox {
+class RT_AID_Metabox {
 
 	const EXCLUDE  = '_rt_llms_exclude';
 	const FEATURED = '_rt_llms_featured';
@@ -17,7 +17,7 @@ class RT_LLMS_Metabox {
 	}
 
 	public static function register() {
-		foreach ( RT_LLMS_Settings::get()['post_types'] as $type ) {
+		foreach ( RT_AID_Settings::get()['post_types'] as $type ) {
 			add_meta_box( 'rt_llms_box', 'LLMs.txt', array( __CLASS__, 'render' ), $type, 'side', 'low' );
 		}
 	}
@@ -55,7 +55,7 @@ class RT_LLMS_Metabox {
 
 		// FR-24a: excluding a published page removes it from the files right away.
 		if ( $exclude && ! $was_excluded && 'publish' === $post->post_status ) {
-			RT_LLMS_Scheduler::mark_dirty();
+			RT_AID_Scheduler::mark_dirty();
 		}
 	}
 

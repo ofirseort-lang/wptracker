@@ -5,37 +5,38 @@ defined( 'ABSPATH' ) || exit;
  * Settings page under Settings -> LLMs.txt (FR-18..FR-20, FR-22).
  * Tabs for domains, content and the wizard come later; v0.2 has General and Status.
  */
-class RT_LLMS_Admin {
+class RT_AID_Admin {
 
-	const SLUG  = 'rt-llms-txt';
+	const SLUG  = 'rt-ai-discovery';
 	const NONCE = 'rt_llms_admin';
 
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_post_rt_llms_save', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_rt_llms_regenerate', array( __CLASS__, 'handle_regenerate' ) );
+		add_action( 'admin_post_rt_llms_fetch', array( __CLASS__, 'handle_fetch' ) );
 	}
 
 	public static function menu() {
-		add_options_page( 'RT LLMs.txt', 'LLMs.txt', 'manage_options', self::SLUG, array( __CLASS__, 'render' ) );
+		add_options_page( 'RT AI Discovery', 'AI Discovery', 'manage_options', self::SLUG, array( __CLASS__, 'render' ) );
 	}
 
-	private static function url( $args = array() ) {
+	public static function url( $args = array() ) {
 		return add_query_arg( array_merge( array( 'page' => self::SLUG ), $args ), admin_url( 'options-general.php' ) );
 	}
 
 	public static function handle_save() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Not allowed.', 'rt-llms-txt' ), 403 );
+			wp_die( esc_html__( 'Not allowed.', 'rt-ai-discovery' ), 403 );
 		}
 		check_admin_referer( self::NONCE );
 
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified above.
 		$in = isset( $_POST['rt_llms'] ) && is_array( $_POST['rt_llms'] ) ? wp_unslash( $_POST['rt_llms'] ) : array();
 		// phpcs:enable
-		RT_LLMS_Settings::save( $in );
-		RT_LLMS_Scheduler::schedule_next();
-		RT_LLMS_Cache::rebuild();
+		RT_AID_Settings::save( $in );
+		RT_AID_Scheduler::schedule_next();
+		RT_AID_Cache::rebuild();
 
 		wp_safe_redirect( self::url( array( 'saved' => 1 ) ) );
 		exit;
@@ -43,26 +44,83 @@ class RT_LLMS_Admin {
 
 	public static function handle_regenerate() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Not allowed.', 'rt-llms-txt' ), 403 );
+			wp_die( esc_html__( 'Not allowed.', 'rt-ai-discovery' ), 403 );
 		}
 		check_admin_referer( self::NONCE );
-		RT_LLMS_Cache::rebuild();
+		RT_AID_Cache::rebuild();
 		wp_safe_redirect( self::url( array( 'regenerated' => 1 ) ) );
 		exit;
 	}
 
+	public static function handle_fetch() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'rt-ai-discovery' ), 403 );
+		}
+		check_admin_referer( self::NONCE );
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 90 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- may be disabled by the host.
+		}
+		$complete = RT_AID_Scheduler::run( 25, 120 ); // click = retry failed pages older than 2 minutes too.
+		wp_safe_redirect( self::url( array( 'fetched' => 1, 'complete' => $complete ? 1 : 0 ) ) );
+		exit;
+	}
+
+	public static function tabs() {
+		return array(
+			'llms' => 'llms.txt',
+			'bots' => 'AI bots (robots.txt)',
+			'log'  => 'AI bot log',
+		);
+	}
+
+	/** One settings page, three tabs. */
 	public static function render() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		$s = RT_LLMS_Settings::get();
+		$tabs = self::tabs();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'llms';
+		if ( ! isset( $tabs[ $tab ] ) ) {
+			$tab = 'llms';
+		}
+		?>
+		<div class="wrap">
+			<h1>RT AI Discovery</h1>
+			<nav class="nav-tab-wrapper">
+				<?php foreach ( $tabs as $key => $label ) : ?>
+					<a href="<?php echo esc_url( self::url( array( 'tab' => $key ) ) ); ?>" class="nav-tab<?php echo $key === $tab ? ' nav-tab-active' : ''; ?>"><?php echo esc_html( $label ); ?></a>
+				<?php endforeach; ?>
+			</nav>
+			<?php
+			if ( 'bots' === $tab ) {
+				RT_AID_Robots::render_tab();
+			} elseif ( 'log' === $tab ) {
+				RT_AID_Botlog::render_tab();
+			} else {
+				self::render_llms();
+			}
+			?>
+		</div>
+		<?php
+	}
+
+	private static function render_llms() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$s = RT_AID_Settings::get();
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- display flags only.
 		$saved       = isset( $_GET['saved'] );
 		$regenerated = isset( $_GET['regenerated'] );
+		$fetched     = isset( $_GET['fetched'] );
+		$complete    = isset( $_GET['complete'] ) && '1' === $_GET['complete'];
 		// phpcs:enable
 		?>
-		<div class="wrap">
-			<h1>RT LLMs.txt</h1>
+		<div>
+			<?php if ( $fetched ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php echo $complete ? 'All pages have been read and the files were rebuilt.' : 'Read the next batch of pages. More are waiting: click again, or leave it to the background job.'; ?></p></div>
+			<?php endif; ?>
 			<?php if ( $saved ) : ?>
 				<div class="notice notice-success is-dismissible"><p>Settings saved and files rebuilt.</p></div>
 			<?php elseif ( $regenerated ) : ?>
@@ -89,7 +147,7 @@ class RT_LLMS_Admin {
 				'short' => '/llms.txt',
 				'full'  => '/llms-full.txt',
 			) as $key => $path ) :
-				$row = RT_LLMS_Cache::get( $key );
+				$row = RT_AID_Cache::get( $key );
 				?>
 				<tr>
 					<td><?php echo esc_html( $path ); ?></td>
@@ -103,13 +161,45 @@ class RT_LLMS_Admin {
 		<p>
 			Last nightly run: <strong><?php echo $last ? esc_html( wp_date( 'Y-m-d H:i', $last ) ) : 'never'; ?></strong>.
 			<?php
-			$next = wp_next_scheduled( RT_LLMS_Scheduler::HOOK );
+			$next = wp_next_scheduled( RT_AID_Scheduler::HOOK );
 			if ( $next ) {
 				echo ' Next scheduled: <strong>' . esc_html( wp_date( 'Y-m-d H:i', $next ) ) . '</strong>.';
 			}
 			?>
 		</p>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<?php $prog = RT_AID_Scheduler::progress(); ?>
+		<p>
+			Pages read: <strong><?php echo (int) $prog['ok']; ?> of <?php echo (int) $prog['total']; ?></strong>
+			<?php echo $prog['failed'] ? ' (' . (int) $prog['failed'] . ' failed, retried every 6 hours)' : ''; ?>.
+			<?php if ( $prog['ok'] < $prog['total'] ) : ?>
+				<br><span class="description">Pages that have not been read yet are left out of the files, so the files stay short until the background job finishes. It reads 25 pages a minute or so while the site gets visitors.</span>
+			<?php endif; ?>
+		</p>
+		<?php if ( $prog['failed'] && ! empty( $prog['errors'] ) ) : ?>
+			<p><strong>Why pages failed:</strong></p>
+			<ul style="list-style:disc;margin-inline-start:2em">
+				<?php foreach ( array_slice( $prog['errors'], 0, 3, true ) as $msg => $n ) : ?>
+					<li><code dir="ltr"><?php echo esc_html( $msg ); ?></code> &times; <?php echo (int) $n; ?></li>
+				<?php endforeach; ?>
+			</ul>
+			<?php if ( ! empty( $prog['samples'] ) ) : ?>
+				<details style="margin-bottom:1em"><summary>Show some of the failed pages</summary>
+					<ul dir="ltr" style="list-style:disc;margin-inline-start:2em">
+						<?php foreach ( $prog['samples'] as $line ) : ?>
+							<li><code><?php echo esc_html( $line ); ?></code></li>
+						<?php endforeach; ?>
+					</ul>
+				</details>
+			<?php endif; ?>
+		<?php endif; ?>
+		<?php if ( $prog['ok'] < $prog['total'] ) : ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline-block;margin-inline-end:8px">
+				<input type="hidden" name="action" value="rt_llms_fetch">
+				<?php wp_nonce_field( self::NONCE ); ?>
+				<?php submit_button( $prog['ok'] + $prog['failed'] < $prog['total'] ? 'Read next pages now' : 'Retry failed pages now', 'primary', 'submit', false ); ?>
+			</form>
+		<?php endif; ?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline-block">
 			<input type="hidden" name="action" value="rt_llms_regenerate">
 			<?php wp_nonce_field( self::NONCE ); ?>
 			<?php submit_button( 'Regenerate now', 'secondary', 'submit', false ); ?>
@@ -173,7 +263,7 @@ class RT_LLMS_Admin {
 				<tr>
 					<th scope="row">Post types to list</th>
 					<td>
-						<?php foreach ( RT_LLMS_Settings::discover_post_types() as $type ) :
+						<?php foreach ( RT_AID_Settings::discover_post_types() as $type ) :
 							$obj = get_post_type_object( $type );
 							if ( ! $obj ) {
 								continue;
@@ -219,7 +309,7 @@ class RT_LLMS_Admin {
 
 	/** FR-20: show what the files would contain with the saved settings. */
 	private static function render_preview( array $s ) {
-		$builder = new RT_LLMS_Builder( $s );
+		$builder = new RT_AID_Builder( $s );
 		?>
 		<h2>Preview</h2>
 		<p class="description">Built from the saved settings, not from the cache.</p>

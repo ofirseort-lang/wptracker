@@ -5,12 +5,12 @@ defined( 'ABSPATH' ) || exit;
  * Builds the text of llms.txt ('short') and llms-full.txt ('full').
  *
  * Reads only stored data: it never makes HTTP requests, so a rebuild is fast
- * (NFR-1). Meta tags are fetched by the nightly job (RT_LLMS_Fetcher).
+ * (NFR-1). Meta tags are fetched by the nightly job (RT_AID_Fetcher).
  *
  * v0.1: entries are grouped by post type label, sorted by title. Topic
  * domains, featured articles and facts (FR-12..FR-16, FR-33) are not built yet.
  */
-class RT_LLMS_Builder {
+class RT_AID_Builder {
 
 	/** @var array */
 	private $settings;
@@ -92,14 +92,18 @@ class RT_LLMS_Builder {
 		if ( get_post_meta( $post->ID, '_rt_llms_exclude', true ) ) {
 			return false;
 		}
-		$meta = get_post_meta( $post->ID, RT_LLMS_Fetcher::META, true );
-		if ( is_array( $meta ) && ! empty( $meta['ok'] ) ) {
-			if ( false !== stripos( $meta['robots'], 'noindex' ) ) {
-				return false;
-			}
-			if ( '' !== $meta['canonical'] && $this->norm( $meta['canonical'] ) !== $this->norm( get_permalink( $post ) ) ) {
-				return false;
-			}
+		// Without a successful read of the rendered page we cannot tell whether
+		// it is noindex or canonicalised elsewhere, so it stays out until the
+		// nightly job has fetched it (fail closed, not open).
+		$meta = get_post_meta( $post->ID, RT_AID_Fetcher::META, true );
+		if ( ! is_array( $meta ) || empty( $meta['ok'] ) || ( isset( $meta['v'] ) ? (int) $meta['v'] : 0 ) !== RT_AID_Fetcher::SCHEMA ) {
+			return false;
+		}
+		if ( false !== stripos( $meta['robots'], 'noindex' ) ) {
+			return false;
+		}
+		if ( '' !== $meta['canonical'] && $this->norm( $meta['canonical'] ) !== $this->norm( get_permalink( $post ) ) ) {
+			return false;
 		}
 		return true;
 	}
@@ -114,8 +118,8 @@ class RT_LLMS_Builder {
 
 	/** FR-10: rendered meta description, then excerpt, then content. */
 	private function description( $post, $max ) {
-		$meta = get_post_meta( $post->ID, RT_LLMS_Fetcher::META, true );
-		$text = ( is_array( $meta ) && ! empty( $meta['ok'] ) ) ? $meta['desc'] : '';
+		$meta = get_post_meta( $post->ID, RT_AID_Fetcher::META, true );
+		$text = ( is_array( $meta ) && ! empty( $meta['ok'] ) && ( isset( $meta['v'] ) ? (int) $meta['v'] : 0 ) === RT_AID_Fetcher::SCHEMA ) ? $meta['desc'] : '';
 		if ( '' === $text ) {
 			$text = $post->post_excerpt ? $post->post_excerpt : $post->post_content;
 			$text = strip_shortcodes( $text );

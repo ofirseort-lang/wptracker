@@ -8,11 +8,13 @@ defined( 'ABSPATH' ) || exit;
  * against the previous run, and rebuilds both files completely. Appending to
  * the old file is deliberately not done: entries are grouped and sorted.
  */
-class RT_LLMS_Scheduler {
+class RT_AID_Scheduler {
 
 	const HOOK      = 'rt_llms_nightly';
 	const HOOK_MORE = 'rt_llms_nightly_more';
-	const BATCH     = 150;
+	const BATCH     = 25;
+	const BUDGET    = 40; // seconds of fetching per run.
+	const RETRY     = 6 * HOUR_IN_SECONDS;
 	const LOG_LIMIT = 30;
 
 	private static $dirty = false;
@@ -40,7 +42,7 @@ class RT_LLMS_Scheduler {
 	/** Next run at the configured hour in the site timezone; recomputed each night so DST is followed. */
 	public static function schedule_next() {
 		wp_clear_scheduled_hook( self::HOOK );
-		$hour = (int) RT_LLMS_Settings::get()['run_hour'];
+		$hour = (int) RT_AID_Settings::get()['run_hour'];
 		$next = new DateTimeImmutable( 'today ' . sprintf( '%02d:00', $hour ), wp_timezone() );
 		if ( $next->getTimestamp() <= time() ) {
 			$next = $next->modify( '+1 day' );
@@ -59,10 +61,11 @@ class RT_LLMS_Scheduler {
 		}
 	}
 
-	public static function run() {
+	/** @return bool true when every page has been read and the files were rebuilt; false when more pages are waiting. */
+	public static function run( $budget = self::BUDGET, $retry_after = self::RETRY ) {
 		$ids = get_posts(
 			array(
-				'post_type'      => RT_LLMS_Settings::get()['post_types'],
+				'post_type'      => RT_AID_Settings::get()['post_types'],
 				'post_status'    => 'publish',
 				'has_password'   => false,
 				'posts_per_page' => -1,
@@ -73,28 +76,69 @@ class RT_LLMS_Scheduler {
 
 		// Fetch meta tags for new and changed posts only, in batches (FR-10).
 		$fetched = 0;
+		$started = time();
 		foreach ( $ids as $id ) {
-			$meta = get_post_meta( $id, RT_LLMS_Fetcher::META, true );
-			if ( is_array( $meta ) && isset( $meta['modified'] ) && get_post( $id )->post_modified_gmt === $meta['modified'] ) {
-				continue;
+			$meta = get_post_meta( $id, RT_AID_Fetcher::META, true );
+			if ( is_array( $meta ) && isset( $meta['modified'] ) && get_post( $id )->post_modified_gmt === $meta['modified'] && ( isset( $meta['v'] ) ? (int) $meta['v'] : 0 ) === RT_AID_Fetcher::SCHEMA ) {
+				// Fetched: skip. Failed: skip until the retry window has passed.
+				if ( ! empty( $meta['ok'] ) || ( isset( $meta['tried'] ) && (int) $meta['tried'] > time() - $retry_after ) ) {
+					continue;
+				}
 			}
-			if ( $fetched >= self::BATCH ) {
+			if ( $fetched >= self::BATCH || time() - $started >= $budget ) {
 				// More left: continue shortly instead of risking a timeout.
 				if ( ! wp_next_scheduled( self::HOOK_MORE ) ) {
-					wp_schedule_single_event( time() + 120, self::HOOK_MORE );
+					wp_schedule_single_event( time() + 60, self::HOOK_MORE );
 				}
-				return;
+				return false;
 			}
-			RT_LLMS_Fetcher::refresh( $id );
+			RT_AID_Fetcher::refresh( $id );
 			++$fetched;
 		}
 
 		$diff = self::diff( $ids );
-		RT_LLMS_Cache::rebuild();
+		RT_AID_Cache::rebuild();
 		self::log( $diff, $fetched );
 
 		update_option( 'rt_llms_last_run', time(), true );
 		self::schedule_next();
+		return true;
+	}
+
+	/** @return array{total:int,ok:int,failed:int,errors:array<string,int>,samples:string[]} how many pages have been read (ok), tried and failed, out of all listed post types. */
+	public static function progress() {
+		$posts = get_posts(
+			array(
+				'post_type'              => RT_AID_Settings::get()['post_types'],
+				'post_status'            => 'publish',
+				'has_password'           => false,
+				'posts_per_page'         => -1,
+				'no_found_rows'          => true,
+				'update_post_term_cache' => false,
+			)
+		);
+		$ok     = 0;
+		$failed = 0;
+		$errors  = array();
+		$samples = array();
+		foreach ( $posts as $p ) {
+			$meta = get_post_meta( $p->ID, RT_AID_Fetcher::META, true );
+			if ( ! is_array( $meta ) || ! isset( $meta['modified'] ) || $p->post_modified_gmt !== $meta['modified'] || ( isset( $meta['v'] ) ? (int) $meta['v'] : 0 ) !== RT_AID_Fetcher::SCHEMA ) {
+				continue;
+			}
+			if ( empty( $meta['ok'] ) ) {
+				++$failed;
+				$msg            = ! empty( $meta['error'] ) ? $meta['error'] : 'unknown (tried before error logging)';
+				$errors[ $msg ] = ( $errors[ $msg ] ?? 0 ) + 1;
+				if ( count( $samples ) < 12 ) {
+					$samples[] = rawurldecode( (string) wp_parse_url( get_permalink( $p ), PHP_URL_PATH ) . ( wp_parse_url( get_permalink( $p ), PHP_URL_QUERY ) ? '?' . wp_parse_url( get_permalink( $p ), PHP_URL_QUERY ) : '' ) ) . '  [' . $p->post_type . ']';
+				}
+			} else {
+				++$ok;
+			}
+		}
+		arsort( $errors );
+		return array( 'total' => count( $posts ), 'ok' => $ok, 'failed' => $failed, 'errors' => $errors, 'samples' => $samples );
 	}
 
 	/** @return array{added:int[],removed:int[],changed:int[]} against the previous run's snapshot. */
@@ -140,14 +184,14 @@ class RT_LLMS_Scheduler {
 	}
 
 	public static function on_transition( $new, $old, $post ) {
-		if ( 'publish' === $old && 'publish' !== $new && in_array( $post->post_type, RT_LLMS_Settings::get()['post_types'], true ) ) {
+		if ( 'publish' === $old && 'publish' !== $new && in_array( $post->post_type, RT_AID_Settings::get()['post_types'], true ) ) {
 			self::$dirty = true;
 		}
 	}
 
 	public static function on_delete( $post_id ) {
 		$post = get_post( $post_id );
-		if ( $post && 'publish' === $post->post_status && in_array( $post->post_type, RT_LLMS_Settings::get()['post_types'], true ) ) {
+		if ( $post && 'publish' === $post->post_status && in_array( $post->post_type, RT_AID_Settings::get()['post_types'], true ) ) {
 			self::$dirty = true;
 		}
 	}
@@ -156,7 +200,7 @@ class RT_LLMS_Scheduler {
 	public static function flush_dirty() {
 		if ( self::$dirty ) {
 			self::$dirty = false;
-			RT_LLMS_Cache::rebuild();
+			RT_AID_Cache::rebuild();
 		}
 	}
 }
