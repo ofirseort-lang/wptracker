@@ -365,10 +365,20 @@ class RT_AID_Admin {
 					</td>
 				</tr>
 				<tr>
+					<th scope="row"><label for="rt_llms_mode">How pages are read</label></th>
+					<td>
+						<select id="rt_llms_mode" name="rt_llms[read_mode]">
+							<option value="db" <?php selected( $s['read_mode'], 'db' ); ?>>From the database (recommended, no web requests)</option>
+							<option value="http" <?php selected( $s['read_mode'], 'http' ); ?>>From the rendered page (web request to this site)</option>
+						</select>
+						<p class="description">Database mode evaluates WordPress's robots rules for each page and reads the SEO plugin's per-page noindex, canonical and description. Rendered-page mode needs the server to be able to open its own address.</p>
+					</td>
+				</tr>
+				<tr>
 					<th scope="row"><label for="rt_llms_ip">Connect to IP (optional)</label></th>
 					<td>
 						<input type="text" dir="ltr" class="regular-text" id="rt_llms_ip" name="rt_llms[fetch_ip]" value="<?php echo esc_attr( $s['fetch_ip'] ); ?>" placeholder="<?php echo esc_attr( isset( $_SERVER['SERVER_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_ADDR'] ) ) : '203.0.113.10' ); ?>">
-						<p class="description">Only needed if the status panel says the server answers its own address with another site. The plugin then reads your pages through this IP address while still using your site name and checking the certificate. Leave empty otherwise.</p>
+						<p class="description">Only for the rendered-page mode, and only if the status panel says the server answers its own address with another site. The plugin then reads your pages through this IP address while still using your site name and checking the certificate. Leave empty otherwise.</p>
 					</td>
 				</tr>
 				<tr>

@@ -3,7 +3,7 @@
  * Plugin Name: RT AI Discovery
  * Plugin URI:  https://realtimecollege.co.il
  * Description: Helps AI bots and agents discover the site: /llms.txt and /llms-full.txt, AI-bot rules in robots.txt, AI-bot visit counters. See docs/rt-llms-txt/SRS.md.
- * Version:     0.5.1
+ * Version:     0.6.0
  * Author:      Real Time College
  * License:     GPL-2.0-or-later
  * Text Domain: rt-ai-discovery
@@ -11,6 +11,7 @@
  * Requires at least: 6.0
  *
  * Changelog:
+ *   0.6.0 - Database read mode (default): no web requests. Robots decided by WordPress's wp_robots filter under a simulated page view, plus SEO plugin meta (Rank Math, Yoast) as extra exclusions only; canonical and description from the same meta. Rendered-page mode remains as an option. Stored reads are redone.
  *   0.5.1 - Status panel and test tool show which "Connect to IP" is in use; the set-the-IP hint also appears for certificate errors.
  *   0.5.0 - Security review fixes. Page reader rejects responses that are not this WordPress site (a default or login page answering with 200 used to count as a read); no TLS downgrade, new "Connect to IP" setting instead; 1 MB response cap; same-host/default-port only, redirects off-host rejected; a page with no robots tag found stays out of the files. Bot log has a daily write cap. Plugin version no longer sent in the llms response header.
  *   0.4.7 - Status panel: "Test one page read" shows the raw response the plugin gets for a URL of this site. X-Robots-Tag header counts as a robots signal.
@@ -34,7 +35,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'RT_AID_VERSION', '0.5.1' );
+define( 'RT_AID_VERSION', '0.6.0' );
 define( 'RT_AID_DIR', plugin_dir_path( __FILE__ ) );
 
 require_once RT_AID_DIR . 'includes/class-rt-aid-settings.php';

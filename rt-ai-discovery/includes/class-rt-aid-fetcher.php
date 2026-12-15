@@ -23,7 +23,7 @@ class RT_AID_Fetcher {
 	const MAX_BYTES = 1048576;
 
 	/** Bump when what is stored per page changes meaning, so older results count as unread. */
-	const SCHEMA = 5;
+	const SCHEMA = 6;
 
 	public static function init() {
 		// The fallback request is /?page_id=ID, which WordPress would redirect to
@@ -56,6 +56,10 @@ class RT_AID_Fetcher {
 			'error'     => '',
 			'modified'  => $post->post_modified_gmt,
 		);
+
+		if ( 'db' === RT_AID_Settings::get()['read_mode'] ) {
+			return self::refresh_db( $post, $out );
+		}
 
 		$url = get_permalink( $post );
 		$r   = self::request( $url );
@@ -94,6 +98,121 @@ class RT_AID_Fetcher {
 		}
 
 		update_post_meta( $post->ID, self::META, $out );
+		return $out;
+	}
+
+	/**
+	 * Database mode: no HTTP. Decides from WordPress itself, in this process.
+	 *  1. WordPress's own `wp_robots` filter, evaluated as if this page were
+	 *     being viewed (core settings, mu-plugins and any plugin using it).
+	 *  2. Optionally, SEO plugin post meta (Rank Math, Yoast). These can only
+	 *     ADD exclusions (noindex, canonical elsewhere); filter
+	 *     `rt_aid_use_seo_plugin_meta` turns them off.
+	 * If step 1 cannot be evaluated the page stays unread (fail closed).
+	 */
+	private static function refresh_db( $post, array $out ) {
+		$out['via'] = 'db';
+
+		$robots = self::wp_robots_for( $post );
+		if ( null === $robots ) {
+			$out['error'] = 'could not evaluate the robots rules for this page';
+			update_post_meta( $post->ID, self::META, $out );
+			return $out;
+		}
+
+		$noindex   = array();
+		$canonical = '';
+		$desc      = '';
+		if ( ! empty( $robots['noindex'] ) || ! empty( $robots['none'] ) || ( array_key_exists( 'index', $robots ) && empty( $robots['index'] ) ) ) {
+			$noindex[] = 'wp_robots';
+		}
+		if ( apply_filters( 'rt_aid_use_seo_plugin_meta', true ) ) {
+			$m = self::seo_meta( $post );
+			if ( $m['noindex'] ) {
+				$noindex[] = $m['noindex'];
+			}
+			$canonical = $m['canonical'];
+			$desc      = $m['desc'];
+		}
+
+		$out['robots']    = $noindex ? 'noindex [' . implode( ', ', $noindex ) . ']' : 'index';
+		$out['canonical'] = $canonical;
+		$out['desc']      = $desc;
+		$out['ok']        = true;
+		update_post_meta( $post->ID, self::META, $out );
+		return $out;
+	}
+
+	/**
+	 * Run WordPress's `wp_robots` filter for one page inside a simulated front-end
+	 * query, so conditional tags such as is_page( $ids ) behave as on a real view.
+	 *
+	 * @return array|null The robots directives, or null if they could not be evaluated.
+	 */
+	private static function wp_robots_for( $post ) {
+		$keep = array();
+		foreach ( array( 'wp_query', 'wp_the_query', 'post' ) as $g ) {
+			$keep[ $g ] = isset( $GLOBALS[ $g ] ) ? $GLOBALS[ $g ] : null;
+		}
+		$robots = null;
+		try {
+			$args = 'page' === $post->post_type ? array( 'page_id' => $post->ID ) : array( 'p' => $post->ID, 'post_type' => $post->post_type );
+			$q    = new WP_Query( $args );
+			if ( $q->have_posts() ) {
+				$GLOBALS['wp_query']     = $q;
+				$GLOBALS['wp_the_query'] = $q;
+				$GLOBALS['post']         = $post;
+				$result                  = apply_filters( 'wp_robots', array() );
+				$robots                  = is_array( $result ) ? $result : null;
+			}
+		} catch ( \Throwable $e ) {
+			$robots = null;
+		}
+		foreach ( $keep as $g => $v ) {
+			$GLOBALS[ $g ] = $v;
+		}
+		return $robots;
+	}
+
+	/** @return array{noindex:string,canonical:string,desc:string} from SEO plugin post meta, if any. */
+	private static function seo_meta( $post ) {
+		$id  = $post->ID;
+		$out = array( 'noindex' => '', 'canonical' => '', 'desc' => '' );
+
+		// Rank Math: per-post robots array wins; otherwise the post type default.
+		$rm = get_post_meta( $id, 'rank_math_robots', true );
+		if ( is_array( $rm ) && $rm ) {
+			if ( in_array( 'noindex', $rm, true ) ) {
+				$out['noindex'] = 'rank-math post';
+			}
+		} else {
+			$titles = get_option( 'rank_math_titles', array() );
+			$t      = 'pt_' . $post->post_type;
+			if ( is_array( $titles ) && isset( $titles[ $t . '_custom_robots' ] ) && 'on' === $titles[ $t . '_custom_robots' ]
+				&& isset( $titles[ $t . '_robots' ] ) && is_array( $titles[ $t . '_robots' ] ) && in_array( 'noindex', $titles[ $t . '_robots' ], true ) ) {
+				$out['noindex'] = 'rank-math type default';
+			}
+		}
+		// Yoast: '1' = noindex, '2' = index, '0' = type default (not read).
+		if ( '' === $out['noindex'] && '1' === (string) get_post_meta( $id, '_yoast_wpseo_meta-robots-noindex', true ) ) {
+			$out['noindex'] = 'yoast post';
+		}
+
+		foreach ( array( 'rank_math_canonical_url', '_yoast_wpseo_canonical' ) as $k ) {
+			$c = trim( (string) get_post_meta( $id, $k, true ) );
+			if ( '' !== $c ) {
+				$out['canonical'] = $c;
+				break;
+			}
+		}
+		// Descriptions that still contain template variables are not usable as they are.
+		foreach ( array( 'rank_math_description', '_yoast_wpseo_metadesc' ) as $k ) {
+			$d = trim( (string) get_post_meta( $id, $k, true ) );
+			if ( '' !== $d && false === strpos( $d, '%' ) ) {
+				$out['desc'] = $d;
+				break;
+			}
+		}
 		return $out;
 	}
 

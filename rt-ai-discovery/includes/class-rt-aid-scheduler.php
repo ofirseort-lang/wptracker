@@ -75,6 +75,7 @@ class RT_AID_Scheduler {
 		);
 
 		// Fetch meta tags for new and changed posts only, in batches (FR-10).
+		$batch   = 'db' === RT_AID_Settings::get()['read_mode'] ? 1000 : self::BATCH; // database reads are instant, page reads are not.
 		$fetched = 0;
 		$started = time();
 		foreach ( $ids as $id ) {
@@ -85,7 +86,7 @@ class RT_AID_Scheduler {
 					continue;
 				}
 			}
-			if ( $fetched >= self::BATCH || time() - $started >= $budget ) {
+			if ( $fetched >= $batch || time() - $started >= $budget ) {
 				// More left: continue shortly instead of risking a timeout.
 				if ( ! wp_next_scheduled( self::HOOK_MORE ) ) {
 					wp_schedule_single_event( time() + 60, self::HOOK_MORE );
