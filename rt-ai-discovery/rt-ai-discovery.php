@@ -3,7 +3,7 @@
  * Plugin Name: RT AI Discovery
  * Plugin URI:  https://realtimecollege.co.il
  * Description: Helps AI bots and agents discover the site: /llms.txt and /llms-full.txt, AI-bot rules in robots.txt, AI-bot visit counters. See docs/rt-llms-txt/SRS.md.
- * Version:     0.4.6
+ * Version:     0.4.7
  * Author:      Real Time College
  * License:     GPL-2.0-or-later
  * Text Domain: rt-ai-discovery
@@ -11,6 +11,7 @@
  * Requires at least: 6.0
  *
  * Changelog:
+ *   0.4.7 - Status panel: "Test one page read" shows the raw response the plugin gets for a URL of this site. X-Robots-Tag header counts as a robots signal.
  *   0.4.6 - Status panel: table of what was read from each page and why it is or is not listed. Robots meta: all robots tags on a page are read, not only the first. Stored reads are redone once.
  *   0.4.5 - Fallback request uses ?page_id=ID for pages so is_page() rules (noindex thank-you pages) apply; stored page reads from earlier versions count as unread and are re-read.
  *   0.4.4 - Elementor templates and other builder/utility post types are never listed. Page reading: on a 404 for the site's own host, retry through /?post_type=..&p=ID; failed pages show their URLs and the answering server.
@@ -31,7 +32,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'RT_AID_VERSION', '0.4.6' );
+define( 'RT_AID_VERSION', '0.4.7' );
 define( 'RT_AID_DIR', plugin_dir_path( __FILE__ ) );
 
 require_once RT_AID_DIR . 'includes/class-rt-aid-settings.php';

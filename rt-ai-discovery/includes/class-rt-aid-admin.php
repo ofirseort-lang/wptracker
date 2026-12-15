@@ -15,6 +15,7 @@ class RT_AID_Admin {
 		add_action( 'admin_post_rt_llms_save', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_rt_llms_regenerate', array( __CLASS__, 'handle_regenerate' ) );
 		add_action( 'admin_post_rt_llms_fetch', array( __CLASS__, 'handle_fetch' ) );
+		add_action( 'admin_post_rt_llms_diag', array( __CLASS__, 'handle_diag' ) );
 	}
 
 	public static function menu() {
@@ -62,6 +63,18 @@ class RT_AID_Admin {
 		}
 		$complete = RT_AID_Scheduler::run( 25, 120 ); // click = retry failed pages older than 2 minutes too.
 		wp_safe_redirect( self::url( array( 'fetched' => 1, 'complete' => $complete ? 1 : 0 ) ) );
+		exit;
+	}
+
+	public static function handle_diag() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'rt-ai-discovery' ), 403 );
+		}
+		check_admin_referer( self::NONCE );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
+		$url = isset( $_POST['diag_url'] ) ? esc_url_raw( wp_unslash( $_POST['diag_url'] ) ) : home_url( '/' );
+		set_transient( 'rt_aid_diag_' . get_current_user_id(), RT_AID_Fetcher::diagnose( '' !== $url ? $url : home_url( '/' ) ), 600 );
+		wp_safe_redirect( self::url( array( 'diag' => 1 ) ) );
 		exit;
 	}
 
@@ -209,6 +222,33 @@ class RT_AID_Admin {
 				<?php endforeach; ?>
 				</tbody>
 			</table>
+		</details>
+		<details style="margin:1em 0;max-width:1100px" <?php echo isset( $_GET['diag'] ) ? 'open' : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>>
+			<summary><strong>Test one page read</strong> (shows exactly what the plugin receives)</summary>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin:8px 0">
+				<input type="hidden" name="action" value="rt_llms_diag">
+				<?php wp_nonce_field( self::NONCE ); ?>
+				<input type="url" name="diag_url" dir="ltr" class="regular-text" value="<?php echo esc_attr( home_url( '/' ) ); ?>">
+				<?php submit_button( 'Test', 'secondary', 'submit', false ); ?>
+			</form>
+			<?php
+			$diag = isset( $_GET['diag'] ) ? get_transient( 'rt_aid_diag_' . get_current_user_id() ) : false; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			if ( is_array( $diag ) ) :
+				?>
+				<pre dir="ltr" style="white-space:pre-wrap;background:#fff;border:1px solid #c3c4c7;padding:10px;max-height:420px;overflow:auto"><?php
+				echo esc_html( 'URL: ' . ( $diag['url'] ?? '' ) . "\n" );
+				if ( ! empty( $diag['error'] ) ) {
+					echo esc_html( 'ERROR: ' . $diag['error'] . "\n" );
+				} else {
+					echo esc_html( 'HTTP: ' . $diag['code'] . '   body bytes: ' . $diag['body_bytes'] . '   </head> at byte: ' . $diag['head_end'] . '   <meta> tags in head: ' . $diag['meta_tags'] . "\n" );
+					foreach ( $diag['headers'] as $k => $v ) {
+						echo esc_html( 'header ' . $k . ': ' . $v . "\n" );
+					}
+					echo esc_html( "robots:    " . $diag['robots'] . "\ncanonical: " . $diag['canonical'] . "\ndescription: " . $diag['desc'] . "\n\nstart of body:\n" . $diag['start'] );
+				}
+				?>
+</pre>
+			<?php endif; ?>
 		</details>
 		<?php if ( $prog['ok'] < $prog['total'] ) : ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline-block;margin-inline-end:8px">

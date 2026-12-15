@@ -11,7 +11,7 @@ class RT_AID_Fetcher {
 	const META = '_rt_llms_meta';
 
 	/** Bump when what is stored per page changes meaning, so older results count as unread. */
-	const SCHEMA = 3;
+	const SCHEMA = 4;
 
 	/** @return array{desc:string,robots:string,canonical:string,ok:bool,modified:string} */
 	public static function get( $post ) {
@@ -85,12 +85,62 @@ class RT_AID_Fetcher {
 			}
 			$out['desc']      = self::meta_content( $html, 'name', 'description' );
 			$out['robots']    = self::meta_content_all( $html, 'name', 'robots' );
+			$xrt              = wp_remote_retrieve_header( $response, 'x-robots-tag' );
+			if ( ! empty( $xrt ) ) {
+				$out['robots'] .= ( '' !== $out['robots'] ? ' | ' : '' ) . ( is_array( $xrt ) ? implode( ' | ', $xrt ) : $xrt );
+			}
 			$out['canonical'] = self::link_href( $html, 'canonical' );
 			$out['ok']        = true;
 		}
 
 		update_post_meta( $post->ID, self::META, $out );
 		return $out;
+	}
+
+	/**
+	 * Admin tool: fetch one of the site's own URLs exactly as the page reader does
+	 * and report what came back, so a wrong or empty read can be seen, not guessed.
+	 */
+	public static function diagnose( $url ) {
+		$url = esc_url_raw( (string) $url );
+		if ( '' === $url || ! self::is_own_host( $url ) ) {
+			return array( 'url' => $url, 'error' => "Only this site's own URLs can be tested." );
+		}
+		$args = array(
+			'timeout'    => 15,
+			'user-agent' => 'RT-LLMS-Fetcher/' . RT_AID_VERSION,
+			'sslverify'  => apply_filters( 'https_local_ssl_verify', true ),
+		);
+		$r = wp_remote_get( $url, $args );
+		if ( is_wp_error( $r ) && $args['sslverify'] && false !== stripos( $r->get_error_message(), 'SSL' ) ) {
+			$args['sslverify'] = false;
+			$r                 = wp_remote_get( $url, $args );
+		}
+		if ( is_wp_error( $r ) ) {
+			return array( 'url' => $url, 'error' => $r->get_error_code() . ': ' . $r->get_error_message() );
+		}
+		$body = (string) wp_remote_retrieve_body( $r );
+		$end  = stripos( $body, '</head>' );
+		$head = false === $end ? $body : substr( $body, 0, $end );
+		$hdrs = array();
+		foreach ( array( 'server', 'content-type', 'content-encoding', 'content-length', 'cache-control', 'x-robots-tag', 'x-cache', 'x-powered-by', 'link' ) as $h ) {
+			$v = wp_remote_retrieve_header( $r, $h );
+			if ( ! empty( $v ) ) {
+				$hdrs[ $h ] = mb_substr( is_array( $v ) ? implode( ' | ', $v ) : (string) $v, 0, 200 );
+			}
+		}
+		return array(
+			'url'        => $url,
+			'code'       => (int) wp_remote_retrieve_response_code( $r ),
+			'headers'    => $hdrs,
+			'body_bytes' => strlen( $body ),
+			'head_end'   => false === $end ? -1 : $end,
+			'meta_tags'  => (int) preg_match_all( '/<meta\b/i', $head ),
+			'robots'     => self::meta_content_all( $head, 'name', 'robots' ),
+			'canonical'  => self::link_href( $head, 'canonical' ),
+			'desc'       => self::meta_content( $head, 'name', 'description' ),
+			'start'      => mb_substr( trim( preg_replace( '/\s+/', ' ', $body ) ), 0, 600 ),
+		);
 	}
 
 	public static function init() {
