@@ -73,7 +73,8 @@ class RT_AID_Admin {
 		check_admin_referer( self::NONCE );
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
 		$url = isset( $_POST['diag_url'] ) ? esc_url_raw( wp_unslash( $_POST['diag_url'] ) ) : home_url( '/' );
-		set_transient( 'rt_aid_diag_' . get_current_user_id(), RT_AID_Fetcher::diagnose( '' !== $url ? $url : home_url( '/' ) ), 600 );
+		$skip = ! empty( $_POST['diag_noverify'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
+		set_transient( 'rt_aid_diag_' . get_current_user_id(), RT_AID_Fetcher::diagnose( '' !== $url ? $url : home_url( '/' ), $skip ), 600 );
 		wp_safe_redirect( self::url( array( 'diag' => 1 ) ) );
 		exit;
 	}
@@ -184,12 +185,13 @@ class RT_AID_Admin {
 		<p>
 			Pages read: <strong><?php echo (int) $prog['ok']; ?> of <?php echo (int) $prog['total']; ?></strong>
 			<?php echo $prog['failed'] ? ' (' . (int) $prog['failed'] . ' failed, retried every 6 hours)' : ''; ?>.
+			<br>Connect to IP in use: <strong dir="ltr"><?php echo '' !== (string) RT_AID_Settings::get()['fetch_ip'] ? esc_html( RT_AID_Settings::get()['fetch_ip'] ) : '(not set)'; ?></strong>
 			<?php if ( $prog['ok'] < $prog['total'] ) : ?>
 				<br><span class="description">Pages that have not been read yet are left out of the files, so the files stay short until the background job finishes. It reads 25 pages a minute or so while the site gets visitors.</span>
 			<?php endif; ?>
 		</p>
 		<?php if ( $prog['failed'] && ! empty( $prog['errors'] ) ) : ?>
-			<?php if ( false !== strpos( (string) key( $prog['errors'] ), 'not-wordpress' ) ) : ?>
+			<?php if ( preg_match( '/not-wordpress|SSL certificate problem|self-signed/i', (string) key( $prog['errors'] ) ) ) : ?>
 				<div class="notice notice-warning inline"><p><strong>The server answers its own address with another site.</strong> Pages cannot be read from here until the plugin connects to this site's real address: enter the server IP under <em>Connect to IP</em> in Settings below and save, then retry. Try <code><?php echo esc_html( isset( $_SERVER['SERVER_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_ADDR'] ) ) : '' ); ?></code> (this server's address as seen now) or your site's public IP.</p></div>
 			<?php endif; ?>
 			<p><strong>Why pages failed:</strong></p>
@@ -233,6 +235,7 @@ class RT_AID_Admin {
 				<?php wp_nonce_field( self::NONCE ); ?>
 				<input type="url" name="diag_url" dir="ltr" class="regular-text" value="<?php echo esc_attr( home_url( '/' ) ); ?>">
 				<?php submit_button( 'Test', 'secondary', 'submit', false ); ?>
+				<label style="margin-inline-start:12px"><input type="checkbox" name="diag_noverify" value="1"> ignore certificate errors for this test only (diagnosis; page reads always verify)</label>
 			</form>
 			<?php
 			$diag = isset( $_GET['diag'] ) ? get_transient( 'rt_aid_diag_' . get_current_user_id() ) : false; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -240,6 +243,10 @@ class RT_AID_Admin {
 				?>
 				<pre dir="ltr" style="white-space:pre-wrap;background:#fff;border:1px solid #c3c4c7;padding:10px;max-height:420px;overflow:auto"><?php
 				echo esc_html( 'URL: ' . ( $diag['url'] ?? '' ) . "\n" );
+				if ( ! empty( $diag['unverified'] ) ) {
+					echo esc_html( "NOTE: certificate was NOT checked for this test.\n" );
+				}
+				echo esc_html( 'Connect to IP in use: ' . ( ! empty( $diag['pinned'] ) ? $diag['pinned'] : '(not set: using the name as the server resolves it)' ) . "\n" );
 				if ( ! empty( $diag['error'] ) ) {
 					echo esc_html( 'ERROR: ' . $diag['error'] . "\n" );
 				}

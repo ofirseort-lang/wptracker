@@ -103,7 +103,7 @@ class RT_AID_Fetcher {
 	 *
 	 * @return array{ok:bool,code:int,body:string,headers:array,final_host:string,wp:?bool,error:string}
 	 */
-	private static function request( $url, $redirects = 3 ) {
+	private static function request( $url, $redirects = 3, $verify = true ) {
 		$out = array(
 			'ok'         => false,
 			'code'       => 0,
@@ -124,7 +124,7 @@ class RT_AID_Fetcher {
 				'timeout'             => 10,
 				'redirection'         => $redirects,
 				'user-agent'          => self::UA,
-				'sslverify'           => (bool) apply_filters( 'rt_aid_fetch_sslverify', true ),
+				'sslverify'           => $verify && (bool) apply_filters( 'rt_aid_fetch_sslverify', true ),
 				'limit_response_size' => self::MAX_BYTES,
 			)
 		);
@@ -165,19 +165,22 @@ class RT_AID_Fetcher {
 	 * does (redirects are not followed) and report what came back, so a wrong
 	 * or empty read can be seen, not guessed.
 	 */
-	public static function diagnose( $url ) {
+	public static function diagnose( $url, $skip_cert_check = false ) {
 		$url = esc_url_raw( (string) $url );
 		if ( '' === $url || ! self::is_own_host( $url ) ) {
-			return array( 'url' => $url, 'error' => "Only this site's own URLs (default ports) can be tested." );
+			return array( 'url' => $url, 'pinned' => (string) RT_AID_Settings::get()['fetch_ip'], 'error' => "Only this site's own URLs (default ports) can be tested." );
 		}
-		$r = self::request( $url, 0 );
+		$r = self::request( $url, 0, ! $skip_cert_check ); // unverified mode is for this test screen only; page reads always verify.
+		$pinned = (string) RT_AID_Settings::get()['fetch_ip'];
 		if ( 0 === $r['code'] ) {
-			return array( 'url' => $url, 'error' => $r['error'] );
+			return array( 'url' => $url, 'pinned' => $pinned, 'error' => $r['error'] );
 		}
 		$end  = stripos( $r['body'], '</head>' );
 		$head = false === $end ? $r['body'] : substr( $r['body'], 0, $end );
 		return array(
 			'url'        => $url,
+			'pinned'     => $pinned,
+			'unverified' => (bool) $skip_cert_check,
 			'error'      => $r['error'],
 			'code'       => $r['code'],
 			'wp'         => (bool) $r['wp'],
