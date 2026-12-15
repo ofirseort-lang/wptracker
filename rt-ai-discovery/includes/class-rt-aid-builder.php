@@ -108,6 +108,12 @@ class RT_AID_Builder {
 		if ( empty( $meta['ok'] ) ) {
 			return 'read failed';
 		}
+		// A real front-end page always carries a robots tag (WordPress core adds one,
+		// as do SEO plugins). None found means we did not see the real page head, so
+		// we cannot say the page is indexable.
+		if ( '' === trim( (string) $meta['robots'] ) && apply_filters( 'rt_aid_require_robots_tag', true ) ) {
+			return 'no robots tag in the page head (cannot verify it is indexable)';
+		}
 		if ( false !== stripos( $meta['robots'], 'noindex' ) || preg_match( '/(^|[\s,|])none($|[\s,|])/i', $meta['robots'] ) ) {
 			return 'noindex';
 		}

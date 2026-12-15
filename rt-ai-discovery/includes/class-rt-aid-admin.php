@@ -189,6 +189,9 @@ class RT_AID_Admin {
 			<?php endif; ?>
 		</p>
 		<?php if ( $prog['failed'] && ! empty( $prog['errors'] ) ) : ?>
+			<?php if ( false !== strpos( (string) key( $prog['errors'] ), 'not-wordpress' ) ) : ?>
+				<div class="notice notice-warning inline"><p><strong>The server answers its own address with another site.</strong> Pages cannot be read from here until the plugin connects to this site's real address: enter the server IP under <em>Connect to IP</em> in Settings below and save, then retry. Try <code><?php echo esc_html( isset( $_SERVER['SERVER_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_ADDR'] ) ) : '' ); ?></code> (this server's address as seen now) or your site's public IP.</p></div>
+			<?php endif; ?>
 			<p><strong>Why pages failed:</strong></p>
 			<ul style="list-style:disc;margin-inline-start:2em">
 				<?php foreach ( array_slice( $prog['errors'], 0, 3, true ) as $msg => $n ) : ?>
@@ -239,7 +242,9 @@ class RT_AID_Admin {
 				echo esc_html( 'URL: ' . ( $diag['url'] ?? '' ) . "\n" );
 				if ( ! empty( $diag['error'] ) ) {
 					echo esc_html( 'ERROR: ' . $diag['error'] . "\n" );
-				} else {
+				}
+				if ( isset( $diag['code'] ) ) {
+					echo esc_html( 'Looks like this WordPress site: ' . ( ! empty( $diag['wp'] ) ? 'yes' : 'NO' ) . "\n" );
 					echo esc_html( 'HTTP: ' . $diag['code'] . '   body bytes: ' . $diag['body_bytes'] . '   </head> at byte: ' . $diag['head_end'] . '   <meta> tags in head: ' . $diag['meta_tags'] . "\n" );
 					foreach ( $diag['headers'] as $k => $v ) {
 						echo esc_html( 'header ' . $k . ': ' . $v . "\n" );
@@ -350,6 +355,13 @@ class RT_AID_Admin {
 					<td>
 						<input type="number" min="60" max="86400" id="rt_llms_age" name="rt_llms[max_age]" value="<?php echo (int) $s['max_age']; ?>" class="small-text">
 						<p class="description">Sent as Cache-Control max-age. A CDN in front of the site may keep its own copy; the plugin does not purge it.</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="rt_llms_ip">Connect to IP (optional)</label></th>
+					<td>
+						<input type="text" dir="ltr" class="regular-text" id="rt_llms_ip" name="rt_llms[fetch_ip]" value="<?php echo esc_attr( $s['fetch_ip'] ); ?>" placeholder="<?php echo esc_attr( isset( $_SERVER['SERVER_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_ADDR'] ) ) : '203.0.113.10' ); ?>">
+						<p class="description">Only needed if the status panel says the server answers its own address with another site. The plugin then reads your pages through this IP address while still using your site name and checking the certificate. Leave empty otherwise.</p>
 					</td>
 				</tr>
 				<tr>

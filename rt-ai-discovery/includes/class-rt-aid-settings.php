@@ -21,6 +21,7 @@ class RT_AID_Settings {
 			'title'       => get_bloginfo( 'name' ),
 			'summary'     => get_bloginfo( 'description' ),
 			'facts'       => array(),
+			'fetch_ip'    => '',
 		);
 	}
 
@@ -60,6 +61,13 @@ class RT_AID_Settings {
 		$new['max_age']     = self::int_in( $in, 'max_age', 60, 86400, $old['max_age'] );
 		$new['len_short']   = self::int_in( $in, 'len_short', 40, 1000, $old['len_short'] );
 		$new['len_full']    = self::int_in( $in, 'len_full', 40, 1000, $old['len_full'] );
+
+		if ( isset( $in['fetch_ip'] ) ) {
+			$ip = trim( sanitize_text_field( (string) $in['fetch_ip'] ) );
+			if ( '' === $ip || filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+				$new['fetch_ip'] = $ip;
+			}
+		}
 
 		$facts = array();
 		if ( isset( $in['facts'] ) && is_array( $in['facts'] ) ) {

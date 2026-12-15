@@ -60,7 +60,6 @@ class RT_AID_Server {
 		header( 'ETag: ' . $etag );
 		header( 'Last-Modified: ' . $modified );
 		header( 'X-Content-Type-Options: nosniff' );
-		header( 'X-RT-LLMS: ' . RT_AID_VERSION );
 
 		$inm = isset( $_SERVER['HTTP_IF_NONE_MATCH'] ) ? trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_IF_NONE_MATCH'] ) ) ) : '';
 		$ims = isset( $_SERVER['HTTP_IF_MODIFIED_SINCE'] ) ? strtotime( sanitize_text_field( wp_unslash( $_SERVER['HTTP_IF_MODIFIED_SINCE'] ) ) ) : false;

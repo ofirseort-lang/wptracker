@@ -23,6 +23,9 @@ class RT_AID_Botlog {
 	const CRON      = 'rt_aid_botlog_prune';
 	const KEEP_DAYS = 90;
 
+	/** Spoofed User-Agents cannot make the table write without limit: stop counting a bot/endpoint for the day past this. */
+	const DAILY_CAP = 50000;
+
 	/** Case-insensitive UA fragment => display name. Order matters: first match wins. */
 	public static function bots() {
 		return array(
@@ -173,7 +176,19 @@ class RT_AID_Botlog {
 		$done[ $endpoint ] = true;
 		global $wpdb;
 		$table = self::table();
-		$wpdb->query( $wpdb->prepare( "INSERT INTO {$table} (day, bot, endpoint, hits) VALUES (%s, %s, %s, 1) ON DUPLICATE KEY UPDATE hits = hits + 1", gmdate( 'Y-m-d' ), $bot, $endpoint ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$day   = gmdate( 'Y-m-d' );
+		$cap   = 'rt_aid_botcap_' . md5( $day . '|' . $bot . '|' . $endpoint );
+		if ( get_transient( $cap ) ) {
+			return; // today's cap for this bot and endpoint was reached.
+		}
+		$wpdb->query( $wpdb->prepare( "INSERT INTO {$table} (day, bot, endpoint, hits) VALUES (%s, %s, %s, 1) ON DUPLICATE KEY UPDATE hits = hits + 1", $day, $bot, $endpoint ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// Look at the total on about 1 in 100 writes and raise the flag when it is reached.
+		if ( 1 === wp_rand( 1, 100 ) ) {
+			$hits = (int) $wpdb->get_var( $wpdb->prepare( "SELECT hits FROM {$table} WHERE day = %s AND bot = %s AND endpoint = %s", $day, $bot, $endpoint ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			if ( $hits >= self::DAILY_CAP ) {
+				set_transient( $cap, 1, DAY_IN_SECONDS );
+			}
+		}
 	}
 
 	/* ---------- admin ---------- */
