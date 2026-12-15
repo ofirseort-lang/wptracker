@@ -11,7 +11,7 @@ class RT_AID_Fetcher {
 	const META = '_rt_llms_meta';
 
 	/** Bump when what is stored per page changes meaning, so older results count as unread. */
-	const SCHEMA = 2;
+	const SCHEMA = 3;
 
 	/** @return array{desc:string,robots:string,canonical:string,ok:bool,modified:string} */
 	public static function get( $post ) {
@@ -32,6 +32,8 @@ class RT_AID_Fetcher {
 			'ok'        => false,
 			'tried'     => time(),
 			'v'         => self::SCHEMA,
+			'via'       => 'pretty',
+			'code'      => 0,
 			'error'     => '',
 			'modified'  => $post->post_modified_gmt,
 		);
@@ -61,8 +63,12 @@ class RT_AID_Fetcher {
 			$alt      = add_query_arg( $alt_args, home_url( '/' ) );
 			$retry = wp_remote_get( $alt, $args );
 			if ( ! is_wp_error( $retry ) && 200 === (int) wp_remote_retrieve_response_code( $retry ) ) {
-				$response = $retry;
+				$response   = $retry;
+				$out['via'] = 'fallback';
 			}
+		}
+		if ( ! is_wp_error( $response ) ) {
+			$out['code'] = (int) wp_remote_retrieve_response_code( $response );
 		}
 		if ( is_wp_error( $response ) ) {
 			$out['error'] = mb_substr( $response->get_error_code() . ': ' . $response->get_error_message(), 0, 200 );
@@ -78,7 +84,7 @@ class RT_AID_Fetcher {
 				$html = substr( $html, 0, $end );
 			}
 			$out['desc']      = self::meta_content( $html, 'name', 'description' );
-			$out['robots']    = self::meta_content( $html, 'name', 'robots' );
+			$out['robots']    = self::meta_content_all( $html, 'name', 'robots' );
 			$out['canonical'] = self::link_href( $html, 'canonical' );
 			$out['ok']        = true;
 		}
@@ -102,6 +108,21 @@ class RT_AID_Fetcher {
 		$host = wp_parse_url( $url, PHP_URL_HOST );
 		$home = wp_parse_url( home_url(), PHP_URL_HOST );
 		return is_string( $host ) && is_string( $home ) && strtolower( $host ) === strtolower( $home );
+	}
+
+	/** Every matching meta tag, joined: a page can carry two robots tags and either may say noindex. */
+	private static function meta_content_all( $html, $attr, $value ) {
+		if ( ! preg_match_all( '/<meta\b[^>]*>/i', $html, $tags ) ) {
+			return '';
+		}
+		$found = array();
+		foreach ( $tags[0] as $tag ) {
+			if ( preg_match( '/\b' . $attr . '\s*=\s*["\']' . preg_quote( $value, '/' ) . '["\']/i', $tag )
+				&& preg_match( '/\bcontent\s*=\s*(["\'])(.*?)\1/is', $tag, $m ) ) {
+				$found[] = trim( html_entity_decode( $m[2], ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+			}
+		}
+		return implode( ' | ', $found );
 	}
 
 	private static function meta_content( $html, $attr, $value ) {

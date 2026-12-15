@@ -105,6 +105,40 @@ class RT_AID_Scheduler {
 		return true;
 	}
 
+	/** One row per page: what was read and why it is, or is not, listed. */
+	public static function details() {
+		$posts   = get_posts(
+			array(
+				'post_type'              => RT_AID_Settings::get()['post_types'],
+				'post_status'            => 'publish',
+				'has_password'           => false,
+				'posts_per_page'         => -1,
+				'no_found_rows'          => true,
+				'update_post_term_cache' => false,
+			)
+		);
+		$builder = new RT_AID_Builder( RT_AID_Settings::get() );
+		$rows    = array();
+		foreach ( $posts as $p ) {
+			$meta   = get_post_meta( $p->ID, RT_AID_Fetcher::META, true );
+			$meta   = is_array( $meta ) ? $meta : array();
+			$link   = get_permalink( $p );
+			$rows[] = array(
+				'path'      => rawurldecode( (string) wp_parse_url( $link, PHP_URL_PATH ) ) . ( wp_parse_url( $link, PHP_URL_QUERY ) ? '?' . wp_parse_url( $link, PHP_URL_QUERY ) : '' ),
+				'id'        => $p->ID,
+				'via'       => isset( $meta['via'] ) ? $meta['via'] : '',
+				'code'      => isset( $meta['code'] ) ? (int) $meta['code'] : 0,
+				'robots'    => isset( $meta['robots'] ) ? $meta['robots'] : '',
+				'canonical' => isset( $meta['canonical'] ) ? $meta['canonical'] : '',
+				'reason'    => $builder->reason( $p ),
+			);
+		}
+		usort( $rows, function ( $a, $b ) {
+			return strcmp( $a['reason'] ? '1' . $a['path'] : '0' . $a['path'], $b['reason'] ? '1' . $b['path'] : '0' . $b['path'] );
+		} );
+		return $rows;
+	}
+
 	/** @return array{total:int,ok:int,failed:int,errors:array<string,int>,samples:string[]} how many pages have been read (ok), tried and failed, out of all listed post types. */
 	public static function progress() {
 		$posts = get_posts(

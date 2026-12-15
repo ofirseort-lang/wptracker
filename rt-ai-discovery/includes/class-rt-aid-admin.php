@@ -192,6 +192,24 @@ class RT_AID_Admin {
 				</details>
 			<?php endif; ?>
 		<?php endif; ?>
+		<details style="margin:1em 0;max-width:1100px">
+			<summary><strong>What was read from each page</strong> (why it is or is not in llms.txt)</summary>
+			<table class="widefat striped" dir="ltr" style="margin-top:8px;font-size:12px">
+				<thead><tr><th>Page</th><th>Read via</th><th>HTTP</th><th>robots meta</th><th>canonical</th><th>Listed?</th></tr></thead>
+				<tbody>
+				<?php foreach ( RT_AID_Scheduler::details() as $r ) : ?>
+					<tr>
+						<td><code><?php echo esc_html( $r['path'] ); ?></code> <span class="description">#<?php echo (int) $r['id']; ?></span></td>
+						<td><?php echo esc_html( $r['via'] ); ?></td>
+						<td><?php echo $r['code'] ? (int) $r['code'] : '&ndash;'; ?></td>
+						<td><?php echo esc_html( mb_substr( $r['robots'], 0, 60 ) ); ?></td>
+						<td><?php echo esc_html( mb_substr( $r['canonical'], 0, 60 ) ); ?></td>
+						<td><?php echo '' === $r['reason'] ? '<strong>yes</strong>' : 'no: ' . esc_html( $r['reason'] ); ?></td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		</details>
 		<?php if ( $prog['ok'] < $prog['total'] ) : ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline-block;margin-inline-end:8px">
 				<input type="hidden" name="action" value="rt_llms_fetch">

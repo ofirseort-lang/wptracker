@@ -89,23 +89,32 @@ class RT_AID_Builder {
 
 	/** FR-8 */
 	private function included( $post ) {
+		return '' === $this->reason( $post );
+	}
+
+	/**
+	 * Why a post is left out of the files, or '' when it is listed.
+	 * Without a successful read of the rendered page we cannot tell whether it is
+	 * noindex or canonicalised elsewhere, so it stays out (fail closed, not open).
+	 */
+	public function reason( $post ) {
 		if ( get_post_meta( $post->ID, '_rt_llms_exclude', true ) ) {
-			return false;
+			return 'excluded in the page meta box';
 		}
-		// Without a successful read of the rendered page we cannot tell whether
-		// it is noindex or canonicalised elsewhere, so it stays out until the
-		// nightly job has fetched it (fail closed, not open).
 		$meta = get_post_meta( $post->ID, RT_AID_Fetcher::META, true );
-		if ( ! is_array( $meta ) || empty( $meta['ok'] ) || ( isset( $meta['v'] ) ? (int) $meta['v'] : 0 ) !== RT_AID_Fetcher::SCHEMA ) {
-			return false;
+		if ( ! is_array( $meta ) || ( isset( $meta['v'] ) ? (int) $meta['v'] : 0 ) !== RT_AID_Fetcher::SCHEMA ) {
+			return 'not read yet';
 		}
-		if ( false !== stripos( $meta['robots'], 'noindex' ) ) {
-			return false;
+		if ( empty( $meta['ok'] ) ) {
+			return 'read failed';
+		}
+		if ( false !== stripos( $meta['robots'], 'noindex' ) || preg_match( '/(^|[\s,|])none($|[\s,|])/i', $meta['robots'] ) ) {
+			return 'noindex';
 		}
 		if ( '' !== $meta['canonical'] && $this->norm( $meta['canonical'] ) !== $this->norm( get_permalink( $post ) ) ) {
-			return false;
+			return 'canonical points elsewhere';
 		}
-		return true;
+		return '';
 	}
 
 	private function entry( $post, $full ) {
