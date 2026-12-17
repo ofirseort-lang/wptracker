@@ -63,7 +63,7 @@ class RT_AID_Settings {
 		$new['len_short']   = self::int_in( $in, 'len_short', 40, 1000, $old['len_short'] );
 		$new['len_full']    = self::int_in( $in, 'len_full', 40, 1000, $old['len_full'] );
 
-		if ( isset( $in['read_mode'] ) && in_array( $in['read_mode'], array( 'db', 'http' ), true ) ) {
+		if ( isset( $in['read_mode'] ) && in_array( $in['read_mode'], array( 'db', 'db_http', 'http' ), true ) ) {
 			$new['read_mode'] = $in['read_mode'];
 		}
 

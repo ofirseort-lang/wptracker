@@ -369,9 +369,10 @@ class RT_AID_Admin {
 					<td>
 						<select id="rt_llms_mode" name="rt_llms[read_mode]">
 							<option value="db" <?php selected( $s['read_mode'], 'db' ); ?>>From the database (recommended, no web requests)</option>
+							<option value="db_http" <?php selected( $s['read_mode'], 'db_http' ); ?>>From the database, then confirmed on the rendered page (strictest)</option>
 							<option value="http" <?php selected( $s['read_mode'], 'http' ); ?>>From the rendered page (web request to this site)</option>
 						</select>
-						<p class="description">Database mode evaluates WordPress's robots rules for each page and reads the SEO plugin's per-page noindex, canonical and description. Rendered-page mode needs the server to be able to open its own address.</p>
+						<p class="description">Database mode evaluates WordPress's robots rules for each page and reads the SEO plugin's per-page noindex, canonical and description. The strictest option also opens each page as a visitor and reads the real robots and canonical tags, so noindex or canonical rules set in a theme or SEO plugin settings are caught too. It needs the server to be able to open its own address; if it cannot, pages stay out of the files and the status panel says why. Rendered-page-only mode skips the database check.</p>
 					</td>
 				</tr>
 				<tr>

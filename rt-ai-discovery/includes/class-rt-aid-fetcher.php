@@ -23,7 +23,7 @@ class RT_AID_Fetcher {
 	const MAX_BYTES = 1048576;
 
 	/** Bump when what is stored per page changes meaning, so older results count as unread. */
-	const SCHEMA = 6;
+	const SCHEMA = 7;
 
 	public static function init() {
 		// The fallback request is /?page_id=ID, which WordPress would redirect to
@@ -57,10 +57,53 @@ class RT_AID_Fetcher {
 			'modified'  => $post->post_modified_gmt,
 		);
 
-		if ( 'db' === RT_AID_Settings::get()['read_mode'] ) {
+		$mode = RT_AID_Settings::get()['read_mode'];
+		if ( 'db' === $mode ) {
 			return self::refresh_db( $post, $out );
 		}
+		if ( 'db_http' === $mode ) {
+			return self::refresh_db_http( $post, $out );
+		}
 
+		$out = self::read_rendered( $post, $out );
+		update_post_meta( $post->ID, self::META, $out );
+		return $out;
+	}
+
+	/**
+	 * Both checks, strictest wins. The database check runs first (cheap, and it
+	 * catches rules that only exist in code). A page that passes it is then
+	 * confirmed on its rendered page: whatever the visitor's <head> says about
+	 * robots and canonical decides, together with the database result.
+	 * If the rendered page cannot be read, the page stays unread (fail closed).
+	 */
+	private static function refresh_db_http( $post, array $out ) {
+		$db = self::refresh_db( $post, $out, false );
+		if ( empty( $db['ok'] ) || 0 === strpos( (string) $db['robots'], 'noindex' ) ) {
+			update_post_meta( $post->ID, self::META, $db );
+			return $db;
+		}
+
+		$out['via'] = 'db+http';
+		$web        = self::read_rendered( $post, $out );
+		if ( empty( $web['ok'] ) ) {
+			$web['error'] = 'rendered check failed: ' . $web['error'];
+			update_post_meta( $post->ID, self::META, $web );
+			return $web;
+		}
+		$web['via'] = 'db+http';
+		if ( '' === $web['desc'] ) {
+			$web['desc'] = $db['desc'];
+		}
+		if ( '' === $web['canonical'] ) {
+			$web['canonical'] = $db['canonical'];
+		}
+		update_post_meta( $post->ID, self::META, $web );
+		return $web;
+	}
+
+	/** One read of the rendered page (own host). Does not save. */
+	private static function read_rendered( $post, array $out ) {
 		$url = get_permalink( $post );
 		$r   = self::request( $url );
 
@@ -97,7 +140,6 @@ class RT_AID_Fetcher {
 			$out['ok'] = true;
 		}
 
-		update_post_meta( $post->ID, self::META, $out );
 		return $out;
 	}
 
@@ -110,13 +152,15 @@ class RT_AID_Fetcher {
 	 *     `rt_aid_use_seo_plugin_meta` turns them off.
 	 * If step 1 cannot be evaluated the page stays unread (fail closed).
 	 */
-	private static function refresh_db( $post, array $out ) {
+	private static function refresh_db( $post, array $out, $save = true ) {
 		$out['via'] = 'db';
 
 		$robots = self::wp_robots_for( $post );
 		if ( null === $robots ) {
 			$out['error'] = 'could not evaluate the robots rules for this page';
-			update_post_meta( $post->ID, self::META, $out );
+			if ( $save ) {
+				update_post_meta( $post->ID, self::META, $out );
+			}
 			return $out;
 		}
 
@@ -139,7 +183,9 @@ class RT_AID_Fetcher {
 		$out['canonical'] = $canonical;
 		$out['desc']      = $desc;
 		$out['ok']        = true;
-		update_post_meta( $post->ID, self::META, $out );
+		if ( $save ) {
+			update_post_meta( $post->ID, self::META, $out );
+		}
 		return $out;
 	}
 
