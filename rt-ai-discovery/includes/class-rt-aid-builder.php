@@ -102,7 +102,7 @@ class RT_AID_Builder {
 			return 'excluded in the page meta box';
 		}
 		$meta = get_post_meta( $post->ID, RT_AID_Fetcher::META, true );
-		if ( ! is_array( $meta ) || ( isset( $meta['v'] ) ? (int) $meta['v'] : 0 ) !== RT_AID_Fetcher::SCHEMA ) {
+		if ( ! is_array( $meta ) || ! RT_AID_Fetcher::is_current( $meta ) ) {
 			return 'not read yet';
 		}
 		if ( empty( $meta['ok'] ) ) {
@@ -134,7 +134,7 @@ class RT_AID_Builder {
 	/** FR-10: rendered meta description, then excerpt, then content. */
 	private function description( $post, $max ) {
 		$meta = get_post_meta( $post->ID, RT_AID_Fetcher::META, true );
-		$text = ( is_array( $meta ) && ! empty( $meta['ok'] ) && ( isset( $meta['v'] ) ? (int) $meta['v'] : 0 ) === RT_AID_Fetcher::SCHEMA ) ? $meta['desc'] : '';
+		$text = ( is_array( $meta ) && ! empty( $meta['ok'] ) && RT_AID_Fetcher::is_current( $meta ) ) ? $meta['desc'] : '';
 		if ( '' === $text ) {
 			$text = $post->post_excerpt ? $post->post_excerpt : $post->post_content;
 			$text = strip_shortcodes( $text );

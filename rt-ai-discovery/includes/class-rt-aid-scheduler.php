@@ -80,7 +80,7 @@ class RT_AID_Scheduler {
 		$started = time();
 		foreach ( $ids as $id ) {
 			$meta = get_post_meta( $id, RT_AID_Fetcher::META, true );
-			if ( is_array( $meta ) && isset( $meta['modified'] ) && get_post( $id )->post_modified_gmt === $meta['modified'] && ( isset( $meta['v'] ) ? (int) $meta['v'] : 0 ) === RT_AID_Fetcher::SCHEMA ) {
+			if ( is_array( $meta ) && isset( $meta['modified'] ) && get_post( $id )->post_modified_gmt === $meta['modified'] && RT_AID_Fetcher::is_current( $meta ) ) {
 				// Fetched: skip. Failed: skip until the retry window has passed.
 				if ( ! empty( $meta['ok'] ) || ( isset( $meta['tried'] ) && (int) $meta['tried'] > time() - $retry_after ) ) {
 					continue;
@@ -158,7 +158,7 @@ class RT_AID_Scheduler {
 		$samples = array();
 		foreach ( $posts as $p ) {
 			$meta = get_post_meta( $p->ID, RT_AID_Fetcher::META, true );
-			if ( ! is_array( $meta ) || ! isset( $meta['modified'] ) || $p->post_modified_gmt !== $meta['modified'] || ( isset( $meta['v'] ) ? (int) $meta['v'] : 0 ) !== RT_AID_Fetcher::SCHEMA ) {
+			if ( ! is_array( $meta ) || ! isset( $meta['modified'] ) || $p->post_modified_gmt !== $meta['modified'] || ! RT_AID_Fetcher::is_current( $meta ) ) {
 				continue;
 			}
 			if ( empty( $meta['ok'] ) ) {

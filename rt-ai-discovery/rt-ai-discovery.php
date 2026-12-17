@@ -3,7 +3,7 @@
  * Plugin Name: RT AI Discovery
  * Plugin URI:  https://realtimecollege.co.il
  * Description: Helps AI bots and agents discover the site: /llms.txt and /llms-full.txt, AI-bot rules in robots.txt, AI-bot visit counters. See docs/rt-llms-txt/SRS.md.
- * Version:     0.6.2
+ * Version:     0.6.3
  * Author:      Real Time College
  * License:     GPL-2.0-or-later
  * Text Domain: rt-ai-discovery
@@ -11,6 +11,7 @@
  * Requires at least: 6.0
  *
  * Changelog:
+ *   0.6.3 - Changing the read mode makes all stored page reads stale (they are redone).
  *   0.6.2 - Read-only admin status endpoint /wp-json/rt-ai/v1/status.
  *   0.6.1 - New read mode: database check, then confirmed on the rendered page (catches
  *           noindex/canonical rules that only exist in SEO plugin settings). Page reads redone.
@@ -38,7 +39,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'RT_AID_VERSION', '0.6.2' );
+define( 'RT_AID_VERSION', '0.6.3' );
 define( 'RT_AID_DIR', plugin_dir_path( __FILE__ ) );
 
 require_once RT_AID_DIR . 'includes/class-rt-aid-settings.php';

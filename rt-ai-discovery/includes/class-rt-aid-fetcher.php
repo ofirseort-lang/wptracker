@@ -23,7 +23,7 @@ class RT_AID_Fetcher {
 	const MAX_BYTES = 1048576;
 
 	/** Bump when what is stored per page changes meaning, so older results count as unread. */
-	const SCHEMA = 7;
+	const SCHEMA = 8;
 
 	public static function init() {
 		// The fallback request is /?page_id=ID, which WordPress would redirect to
@@ -32,11 +32,21 @@ class RT_AID_Fetcher {
 		add_action( 'http_api_curl', array( __CLASS__, 'pin_ip' ), 10, 3 );
 	}
 
+	/**
+	 * A stored read counts only if it was made by this schema AND in the read mode
+	 * that is selected now, so switching the mode re-reads every page.
+	 *
+	 * @param mixed $meta Stored read.
+	 */
+	public static function is_current( $meta ) {
+		return is_array( $meta ) && isset( $meta['v'] ) && (string) $meta['v'] === self::SCHEMA . '-' . RT_AID_Settings::get()['read_mode'];
+	}
+
 	/** @return array{desc:string,robots:string,canonical:string,ok:bool,modified:string} */
 	public static function get( $post ) {
 		$post   = get_post( $post );
 		$stored = get_post_meta( $post->ID, self::META, true );
-		if ( is_array( $stored ) && isset( $stored['modified'] ) && $stored['modified'] === $post->post_modified_gmt && ( isset( $stored['v'] ) ? (int) $stored['v'] : 0 ) === self::SCHEMA ) {
+		if ( is_array( $stored ) && isset( $stored['modified'] ) && $stored['modified'] === $post->post_modified_gmt && self::is_current( $stored ) ) {
 			return $stored;
 		}
 		return self::refresh( $post );
@@ -50,7 +60,7 @@ class RT_AID_Fetcher {
 			'canonical' => '',
 			'ok'        => false,
 			'tried'     => time(),
-			'v'         => self::SCHEMA,
+			'v'         => self::SCHEMA . '-' . RT_AID_Settings::get()['read_mode'],
 			'via'       => 'pretty',
 			'code'      => 0,
 			'error'     => '',
