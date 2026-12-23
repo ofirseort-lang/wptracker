@@ -389,6 +389,13 @@ class RT_AID_Admin {
 						<label style="margin-left:1em">llms-full.txt <input type="number" min="40" max="1000" name="rt_llms[len_full]" value="<?php echo (int) $s['len_full']; ?>" class="small-text"></label>
 					</td>
 				</tr>
+				<tr>
+					<th scope="row"><label for="rt_llms_cap">Entries per section in llms.txt</label></th>
+					<td>
+						<input type="number" min="5" max="500" id="rt_llms_cap" name="rt_llms[short_cap]" value="<?php echo (int) $s['short_cap']; ?>" class="small-text">
+						<p class="description">A section with more entries than this lists its featured posts first, then the most recently changed, and points to llms-full.txt for the rest. llms-full.txt always lists everything.</p>
+					</td>
+				</tr>
 			</table>
 			<?php submit_button( 'Save and rebuild' ); ?>
 		</form>

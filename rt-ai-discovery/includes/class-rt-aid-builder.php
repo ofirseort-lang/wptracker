@@ -7,8 +7,11 @@ defined( 'ABSPATH' ) || exit;
  * Reads only stored data: it never makes HTTP requests, so a rebuild is fast
  * (NFR-1). Meta tags are fetched by the nightly job (RT_AID_Fetcher).
  *
- * v0.1: entries are grouped by post type label, sorted by title. Topic
- * domains, featured articles and facts (FR-12..FR-16, FR-33) are not built yet.
+ * Entries are grouped by post type label, sorted by title. llms-full.txt lists
+ * everything. llms.txt is curated (FR-16): a post type with more entries than the
+ * cap shows its featured posts first, then the most recently modified, up to the
+ * cap, and points to llms-full.txt for the rest. Topic domains and per-program
+ * facts (FR-12..FR-15, FR-33) are not built yet.
  */
 class RT_AID_Builder {
 
@@ -38,10 +41,13 @@ class RT_AID_Builder {
 			: '- Complete version: [llms-full.txt](' . home_url( '/llms-full.txt' ) . ')';
 		$out[] = '';
 
-		foreach ( $this->groups() as $label => $posts ) {
+		foreach ( $this->groups( $full ) as $label => $set ) {
 			$out[] = '## ' . $this->clean_line( $label );
-			foreach ( $posts as $post ) {
+			foreach ( $set['posts'] as $post ) {
 				$out[] = $this->entry( $post, $full );
+			}
+			if ( $set['omitted'] > 0 ) {
+				$out[] = '- ' . sprintf( 'Selection of %1$d out of %2$d. The complete list: [llms-full.txt](%3$s)', count( $set['posts'] ), count( $set['posts'] ) + $set['omitted'], home_url( '/llms-full.txt' ) );
 			}
 			$out[] = '';
 		}
@@ -59,8 +65,8 @@ class RT_AID_Builder {
 		return $lines ? implode( "\n", $lines ) : '';
 	}
 
-	/** @return array<string,WP_Post[]> post type label => posts */
-	private function groups() {
+	/** @return array<string,array{posts:WP_Post[],omitted:int}> post type label => listed posts and how many were left out */
+	private function groups( $full ) {
 		$groups = array();
 		foreach ( (array) $this->settings['post_types'] as $type ) {
 			$obj = get_post_type_object( $type );
@@ -81,10 +87,54 @@ class RT_AID_Builder {
 			);
 			$posts = array_values( array_filter( $posts, array( $this, 'included' ) ) );
 			if ( $posts ) {
-				$groups[ $obj->labels->name ] = $posts;
+				$groups[ $obj->labels->name ] = $full ? array( 'posts' => $posts, 'omitted' => 0 ) : $this->curate( $posts );
 			}
 		}
 		return $groups;
+	}
+
+	/**
+	 * FR-16: keep a short file short. At or under the cap everything is listed.
+	 * Over it: featured posts first, then the most recently modified, up to the
+	 * cap. The chosen posts keep the title order they came in with, and ties
+	 * break on ID, so the same content always gives the same file (FR-17).
+	 *
+	 * @param WP_Post[] $posts Already filtered and title-sorted.
+	 * @return array{posts:WP_Post[],omitted:int}
+	 */
+	private function curate( array $posts ) {
+		$cap = max( 1, (int) $this->settings['short_cap'] );
+		if ( count( $posts ) <= $cap ) {
+			return array( 'posts' => $posts, 'omitted' => 0 );
+		}
+		$ranked = $posts;
+		usort(
+			$ranked,
+			function ( $a, $b ) {
+				$fa = get_post_meta( $a->ID, RT_AID_Metabox::FEATURED, true ) ? 1 : 0;
+				$fb = get_post_meta( $b->ID, RT_AID_Metabox::FEATURED, true ) ? 1 : 0;
+				if ( $fa !== $fb ) {
+					return $fb - $fa;
+				}
+				if ( $a->post_modified_gmt !== $b->post_modified_gmt ) {
+					return strcmp( $b->post_modified_gmt, $a->post_modified_gmt );
+				}
+				return $a->ID - $b->ID;
+			}
+		);
+		$keep = array();
+		foreach ( array_slice( $ranked, 0, $cap ) as $post ) {
+			$keep[ $post->ID ] = true;
+		}
+		$chosen = array_values(
+			array_filter(
+				$posts,
+				function ( $post ) use ( $keep ) {
+					return isset( $keep[ $post->ID ] );
+				}
+			)
+		);
+		return array( 'posts' => $chosen, 'omitted' => count( $posts ) - count( $chosen ) );
 	}
 
 	/** FR-8 */

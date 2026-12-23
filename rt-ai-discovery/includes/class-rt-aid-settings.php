@@ -18,6 +18,7 @@ class RT_AID_Settings {
 			'len_program' => 170,
 			'len_short'   => 120,
 			'len_full'    => 300,
+			'short_cap'   => 30,
 			'title'       => get_bloginfo( 'name' ),
 			'summary'     => get_bloginfo( 'description' ),
 			'facts'       => array(),
@@ -62,6 +63,7 @@ class RT_AID_Settings {
 		$new['max_age']     = self::int_in( $in, 'max_age', 60, 86400, $old['max_age'] );
 		$new['len_short']   = self::int_in( $in, 'len_short', 40, 1000, $old['len_short'] );
 		$new['len_full']    = self::int_in( $in, 'len_full', 40, 1000, $old['len_full'] );
+		$new['short_cap']   = self::int_in( $in, 'short_cap', 5, 500, $old['short_cap'] );
 
 		if ( isset( $in['read_mode'] ) && in_array( $in['read_mode'], array( 'db', 'db_http', 'http' ), true ) ) {
 			$new['read_mode'] = $in['read_mode'];
