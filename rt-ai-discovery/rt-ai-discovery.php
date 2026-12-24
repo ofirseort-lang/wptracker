@@ -3,7 +3,7 @@
  * Plugin Name: RT AI Discovery
  * Plugin URI:  https://realtimecollege.co.il
  * Description: Helps AI bots and agents discover the site: /llms.txt and /llms-full.txt, AI-bot rules in robots.txt, AI-bot visit counters. See docs/rt-llms-txt/SRS.md.
- * Version:     0.7.2
+ * Version:     0.7.3
  * Author:      Real Time College
  * License:     GPL-2.0-or-later
  * Text Domain: rt-ai-discovery
@@ -11,6 +11,7 @@
  * Requires at least: 6.0
  *
  * Changelog:
+ *   0.7.3 - Review round 3: titles get the same cleaning as descriptions (links, control and invisible characters, backslash, 200-character cap); a rebuild that would drop more than half of the entries of a real file is refused and the old file stays (filter rt_aid_allow_shrink); a failed cache write pauses on-demand builds for 5 minutes; on-demand build waits for wp_loaded so late-registered post types are included; no-store on 405/503; //host/llms.txt not served; featuring/exclusion use the post type's own capability; works without mbstring for invalid UTF-8 and the word cut; emoji joiners kept; more metadata and link-local address ranges refused for Connect-to-IP.
  *   0.7.2 - Review round 2: Connect-to-IP check parses the address (blocks all of fe80::/10, IPv4-mapped link-local, 0.x) and also guards the pin itself; descriptions keep "09:00//17:00" and a closing ")", drop invisible characters, survive invalid UTF-8; bot log and server share one path rule (subdirectory installs, prefix check); an author cannot undo an exclusion.
  *   0.7.1 - Review fixes. Page reader follows redirects by hand and checks every target is this site before requesting it; descriptions no longer fall back to raw post content and have links and Markdown characters removed; featuring a post rebuilds llms.txt and needs edit_others_posts; bot log counts only /llms.txt and /llms-full.txt and installs only for admins; Connect-to-IP rejects link-local and reserved addresses; the "Selection of N" line is plain text.
  *   0.7.0 - llms.txt is curated again: a section with more entries than the cap (setting, default 30) lists featured posts first, then the most recently modified, and links to llms-full.txt for the rest. Before this, llms.txt held every page, as large as llms-full.txt. Run "Save and rebuild" after updating.
@@ -42,7 +43,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'RT_AID_VERSION', '0.7.2' );
+define( 'RT_AID_VERSION', '0.7.3' );
 define( 'RT_AID_DIR', plugin_dir_path( __FILE__ ) );
 
 require_once RT_AID_DIR . 'includes/class-rt-aid-settings.php';

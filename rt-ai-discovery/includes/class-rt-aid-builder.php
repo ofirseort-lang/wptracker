@@ -176,6 +176,7 @@ class RT_AID_Builder {
 	private function entry( $post, $full ) {
 		$title = $this->clean_line( get_the_title( $post ) );
 		$title = str_replace( array( '[', ']' ), array( '(', ')' ), $title );
+		$title = $this->plain( $title, 200 );
 		$line  = '- [' . $title . '](' . $this->url( get_permalink( $post ) ) . ')';
 		$desc  = $this->description( $post, $full ? (int) $this->settings['len_full'] : (int) $this->settings['len_short'] );
 		return '' === $desc ? $line : $line . ': ' . $desc;
@@ -193,23 +194,49 @@ class RT_AID_Builder {
 		$text = $this->clean_line( wp_strip_all_tags( $text ) );
 		// A description is plain text. Links and Markdown/HTML characters are removed so a
 		// page author cannot put their own links or link syntax into a file that AI agents trust.
-		// Control and invisible format characters go first, so a zero-width character cannot split a URL past the filter.
-		$text = preg_replace( '/[\p{Cc}\p{Cf}]/u', '', $text );
-		// "//" counts as a link only at the start of a word, so "09:00//17:00" and "a//b" survive; a closing ")" stays.
-		$text = trim( preg_replace( '/\s+/u', ' ', preg_replace( array( '~(?<![\w/])(?:https?:)?//[^\s)]+~iu', '~(?<![\w.])www\.[^\s)]+~iu', '~[\[\]<>`]~u' ), ' ', $text ) ) );
+		$text = $this->plain( $text, 0 );
 		if ( mb_strlen( $text ) > $max ) {
-			$cut  = mb_substr( $text, 0, $max );
-			$pos  = mb_strrpos( $cut, ' ' );
-			$text = rtrim( false !== $pos ? mb_substr( $cut, 0, $pos ) : $cut, ",;:- \t" ) . '…';
+			$cut = mb_substr( $text, 0, $max );
+			if ( preg_match( '/^(.*)\s/us', $cut, $m ) ) { // cut at the last space, without needing mb_strrpos.
+				$cut = $m[1];
+			}
+			$text = rtrim( $cut, ",;:- \t" ) . '…';
 		}
 		return $text;
+	}
+
+	/**
+	 * Plain text for a single line of the file. Used for descriptions and titles, which authors
+	 * control: removes links, Markdown/HTML characters, backslashes and invisible or control
+	 * characters (zero-width joiners stay so emoji sequences survive; a zero-width character
+	 * cannot hide a link from the filter because it is not allowed to split one: see below).
+	 *
+	 * @param string $text Already passed through clean_line().
+	 * @param int    $cap  Maximum length in characters, 0 for none.
+	 */
+	private function plain( $text, $cap ) {
+		// Control and invisible format characters go first, except ZWJ/ZWNJ (emoji, Persian).
+		$text = preg_replace( '/(?![\x{200C}\x{200D}])[\p{Cc}\p{Cf}]/u', '', (string) $text );
+		// ZWJ/ZWNJ inside a link are dropped too, so they cannot be used to split "https://".
+		$text = preg_replace( '~(?<=[:/.\w])[\x{200C}\x{200D}](?=[:/.\w])~u', '', $text );
+		// "//" counts as a link only at the start of a word, so "09:00//17:00" and "a//b" survive; a closing ")" stays.
+		$text = preg_replace( array( '~(?<![\w/])(?:https?:)?//[^\s)]+~iu', '~(?<![\w.])www\.[^\s)]+~iu', '~[\[\]<>`\\\\]~u' ), ' ', $text );
+		$text = trim( preg_replace( '/\s+/u', ' ', $text ) );
+		return ( $cap > 0 && mb_strlen( $text ) > $cap ) ? rtrim( mb_substr( $text, 0, $cap ) ) . '…' : $text;
 	}
 
 	/** Collapse whitespace so a value can never break the Markdown structure (FR-11). */
 	private function clean_line( $s ) {
 		$s = (string) $s;
 		if ( ! preg_match( '//u', $s ) ) {
-			$s = mb_convert_encoding( $s, 'UTF-8', 'UTF-8' ); // invalid bytes become "?" instead of emptying the value.
+			// Invalid UTF-8 must not empty the value or fatal on a host without mbstring.
+			if ( function_exists( 'mb_convert_encoding' ) ) {
+				$s = mb_convert_encoding( $s, 'UTF-8', 'UTF-8' );
+			} elseif ( function_exists( 'iconv' ) ) {
+				$s = (string) @iconv( 'UTF-8', 'UTF-8//IGNORE', $s );
+			} else {
+				$s = '';
+			}
 		}
 		return trim( preg_replace( '/\s+/u', ' ', html_entity_decode( (string) $s, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
 	}

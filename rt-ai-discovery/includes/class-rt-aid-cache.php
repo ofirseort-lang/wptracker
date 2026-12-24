@@ -20,7 +20,10 @@ class RT_AID_Cache {
 			'hash' => md5( $text ),
 			'time' => time(),
 		);
-		update_option( 'rt_llms_cache_' . $key, $row, false );
+		if ( ! update_option( 'rt_llms_cache_' . $key, $row, false ) ) {
+			// Too big for the database packet, out of memory, ...: stop anonymous requests from retrying the build for 5 minutes.
+			set_transient( 'rt_llms_build_failed', 1, 5 * MINUTE_IN_SECONDS );
+		}
 		return $row;
 	}
 
@@ -42,12 +45,33 @@ class RT_AID_Cache {
 				if ( $old && $old['hash'] === md5( $text ) ) {
 					continue;
 				}
+				if ( $old && ! self::plausible( $old['text'], $text ) ) {
+					// Most pages dropped out at once (page reads are stale after a read-mode change or an
+					// update): keep serving the old file until the nightly pass has read the pages again.
+					update_option( 'rt_llms_refused', array( 'time' => time(), 'file' => $key, 'old' => self::entries( $old['text'] ), 'new' => self::entries( $text ) ), false );
+					continue;
+				}
+				delete_option( 'rt_llms_refused' );
 				self::put( $key, $text );
 			}
 		} finally {
 			self::unlock();
 		}
 		return true;
+	}
+
+	private static function entries( $text ) {
+		return (int) preg_match_all( '/^- \[/m', (string) $text );
+	}
+
+	/** A new file that lost more than half of the entries of a real one is not trusted. */
+	private static function plausible( $old_text, $new_text ) {
+		$old = self::entries( $old_text );
+		$new = self::entries( $new_text );
+		if ( $old < 20 || $new * 2 >= $old ) {
+			return true;
+		}
+		return (bool) apply_filters( 'rt_aid_allow_shrink', false, $old, $new );
 	}
 
 	private static function lock() {

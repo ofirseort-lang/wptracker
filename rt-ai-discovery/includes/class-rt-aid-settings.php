@@ -111,18 +111,31 @@ class RT_AID_Settings {
 		if ( 16 === strlen( $bin ) && "\0\0\0\0\0\0\0\0\0\0\xff\xff" === substr( $bin, 0, 12 ) ) {
 			$bin = substr( $bin, 12 ); // IPv4-mapped IPv6: judge the IPv4 address inside.
 		}
-		if ( 4 === strlen( $bin ) ) {
-			$a = ord( $bin[0] );
-			$b = ord( $bin[1] );
-			return 0 !== $a && ! ( 169 === $a && 254 === $b );
-		}
 		if ( 16 === strlen( $bin ) ) {
-			if ( str_repeat( "\0", 16 ) === $bin ) {
-				return false;
+			if ( "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\x01" === $bin ) {
+				return true; // ::1
 			}
-			return ( ( ( ord( $bin[0] ) << 8 ) | ord( $bin[1] ) ) & 0xffc0 ) !== 0xfe80;
+			if ( "\0\0\0\0\0\0\0\0\0\0\0\0" === substr( $bin, 0, 12 ) ) {
+				return false; // :: and IPv4-compatible ::a.b.c.d
+			}
+			if ( "\0\x64\xff\x9b\0\0\0\0\0\0\0\0" === substr( $bin, 0, 12 ) ) {
+				$bin = substr( $bin, 12 ); // NAT64: judge the IPv4 address inside.
+			} else {
+				$w = ( ord( $bin[0] ) << 8 ) | ord( $bin[1] );
+				if ( ( $w & 0xffc0 ) === 0xfe80 || ( $w & 0xffc0 ) === 0xfec0 ) {
+					return false; // link-local fe80::/10 and the old site-local fec0::/10.
+				}
+				return "\xfd\x00\x0e\xc2" !== substr( $bin, 0, 4 ); // fd00:ec2::/32, AWS IPv6 metadata.
+			}
 		}
-		return false;
+		$a = ord( $bin[0] );
+		$b = ord( $bin[1] );
+		$c = ord( $bin[2] );
+		$d = ord( $bin[3] );
+		if ( 0 === $a || ( 169 === $a && 254 === $b ) || ( 192 === $a && 0 === $b && 0 === $c ) ) {
+			return false; // 0.0.0.0/8, link-local (cloud metadata), 192.0.0.0/24 (Oracle metadata).
+		}
+		return ! ( 100 === $a && 100 === $b && 100 === $c && 200 === $d ); // Alibaba metadata.
 	}
 
 	private static function int_in( array $in, $key, $min, $max, $fallback ) {
