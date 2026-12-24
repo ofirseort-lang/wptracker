@@ -33,7 +33,7 @@ class RT_AID_Metabox {
 		</p>
 		<p>
 			<label>
-				<input type="checkbox" name="rt_llms_featured" value="1" <?php checked( (bool) get_post_meta( $post->ID, self::FEATURED, true ) ); ?>>
+				<input type="checkbox" name="rt_llms_featured" value="1" <?php checked( (bool) get_post_meta( $post->ID, self::FEATURED, true ) ); ?> <?php disabled( ! current_user_can( 'edit_others_posts' ) ); ?>>
 				Featured in llms.txt
 			</label>
 		</p>
@@ -51,10 +51,20 @@ class RT_AID_Metabox {
 		$was_excluded = (bool) get_post_meta( $post_id, self::EXCLUDE, true );
 		$exclude      = ! empty( $_POST['rt_llms_exclude'] );
 		self::set( $post_id, self::EXCLUDE, $exclude );
-		self::set( $post_id, self::FEATURED, ! empty( $_POST['rt_llms_featured'] ) );
+
+		// Featuring decides what AI agents are shown first, so it is an editor's call: an
+		// author without edit_others_posts keeps whatever value is stored.
+		$featured_changed = false;
+		if ( current_user_can( 'edit_others_posts' ) ) {
+			$was_featured     = (bool) get_post_meta( $post_id, self::FEATURED, true );
+			$featured         = ! empty( $_POST['rt_llms_featured'] );
+			$featured_changed = ( $featured !== $was_featured );
+			self::set( $post_id, self::FEATURED, $featured );
+		}
 
 		// FR-24a: excluding a published page removes it from the files right away.
-		if ( $exclude && ! $was_excluded && 'publish' === $post->post_status ) {
+		// Featuring or unfeaturing changes llms.txt too, so it rebuilds as well.
+		if ( 'publish' === $post->post_status && ( ( $exclude && ! $was_excluded ) || $featured_changed ) ) {
 			RT_AID_Scheduler::mark_dirty();
 		}
 	}

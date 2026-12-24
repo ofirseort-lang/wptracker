@@ -47,7 +47,7 @@ class RT_AID_Builder {
 				$out[] = $this->entry( $post, $full );
 			}
 			if ( $set['omitted'] > 0 ) {
-				$out[] = '- ' . sprintf( 'Selection of %1$d out of %2$d. The complete list: [llms-full.txt](%3$s)', count( $set['posts'] ), count( $set['posts'] ) + $set['omitted'], home_url( '/llms-full.txt' ) );
+				$out[] = sprintf( 'Selection of %1$d out of %2$d. The complete list: [llms-full.txt](%3$s)', count( $set['posts'] ), count( $set['posts'] ) + $set['omitted'], home_url( '/llms-full.txt' ) );
 			}
 			$out[] = '';
 		}
@@ -186,10 +186,14 @@ class RT_AID_Builder {
 		$meta = get_post_meta( $post->ID, RT_AID_Fetcher::META, true );
 		$text = ( is_array( $meta ) && ! empty( $meta['ok'] ) && RT_AID_Fetcher::is_current( $meta ) ) ? $meta['desc'] : '';
 		if ( '' === $text ) {
-			$text = $post->post_excerpt ? $post->post_excerpt : $post->post_content;
-			$text = strip_shortcodes( $text );
+			// Only the explicit excerpt: raw post_content can hold text that the page itself
+			// hides or gates (membership plugins, display:none), and it bypasses the_content filters.
+			$text = strip_shortcodes( (string) $post->post_excerpt );
 		}
 		$text = $this->clean_line( wp_strip_all_tags( $text ) );
+		// A description is plain text. Links and Markdown/HTML characters are removed so a
+		// page author cannot put their own links or link syntax into a file that AI agents trust.
+		$text = trim( preg_replace( '/\s+/u', ' ', preg_replace( array( '~(?:https?:)?//\S+~iu', '~www\.\S+~iu', '~[\[\]<>`]~u' ), ' ', $text ) ) );
 		if ( mb_strlen( $text ) > $max ) {
 			$cut  = mb_substr( $text, 0, $max );
 			$pos  = mb_strrpos( $cut, ' ' );

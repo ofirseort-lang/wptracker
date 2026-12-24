@@ -293,19 +293,40 @@ class RT_AID_Fetcher {
 			return $out;
 		}
 
-		$res = wp_remote_get(
-			$url,
-			array(
-				'timeout'             => 10,
-				'redirection'         => $redirects,
-				'user-agent'          => self::UA,
-				'sslverify'           => $verify && (bool) apply_filters( 'rt_aid_fetch_sslverify', true ),
-				'limit_response_size' => self::MAX_BYTES,
-			)
+		// Redirects are followed here, one hop at a time, so every target is checked
+		// against the own-host rule BEFORE it is requested (the HTTP API would follow
+		// an off-host redirect first and only tell us afterwards).
+		$args    = array(
+			'timeout'             => 10,
+			'redirection'         => 0,
+			'user-agent'          => self::UA,
+			'sslverify'           => $verify && (bool) apply_filters( 'rt_aid_fetch_sslverify', true ),
+			'limit_response_size' => self::MAX_BYTES,
 		);
-		if ( is_wp_error( $res ) ) {
-			$out['error'] = mb_substr( $res->get_error_code() . ': ' . $res->get_error_message(), 0, 200 );
-			return $out;
+		$current = $url;
+		$hops    = 0;
+		while ( true ) {
+			$res = wp_remote_get( $current, $args );
+			if ( is_wp_error( $res ) ) {
+				$out['error'] = mb_substr( $res->get_error_code() . ': ' . $res->get_error_message(), 0, 200 );
+				return $out;
+			}
+			$code = (int) wp_remote_retrieve_response_code( $res );
+			$loc  = wp_remote_retrieve_header( $res, 'location' );
+			$loc  = is_array( $loc ) ? reset( $loc ) : $loc;
+			if ( $code >= 300 && $code < 400 && is_string( $loc ) && '' !== $loc && $hops < (int) $redirects ) {
+				$next = WP_Http::make_absolute_url( $loc, $current );
+				if ( ! self::is_own_host( $next ) ) {
+					$out['code']       = $code;
+					$out['final_host'] = (string) wp_parse_url( $next, PHP_URL_HOST );
+					$out['error']      = 'redirected to another host: ' . mb_substr( $out['final_host'], 0, 60 );
+					return $out;
+				}
+				$current = $next;
+				++$hops;
+				continue;
+			}
+			break;
 		}
 
 		$out['code'] = (int) wp_remote_retrieve_response_code( $res );
@@ -316,10 +337,7 @@ class RT_AID_Fetcher {
 				$out['headers'][ $h ] = mb_substr( is_array( $v ) ? implode( ' | ', $v ) : (string) $v, 0, 200 );
 			}
 		}
-		$obj = ( isset( $res['http_response'] ) && is_object( $res['http_response'] ) && method_exists( $res['http_response'], 'get_response_object' ) ) ? $res['http_response']->get_response_object() : null;
-		if ( $obj && ! empty( $obj->url ) ) {
-			$out['final_host'] = (string) wp_parse_url( $obj->url, PHP_URL_HOST );
-		}
+		$out['final_host'] = (string) wp_parse_url( $current, PHP_URL_HOST );
 		$out['wp'] = self::looks_like_wordpress( $out['body'] );
 
 		if ( '' !== $out['final_host'] && ! self::same_host( $out['final_host'] ) ) {

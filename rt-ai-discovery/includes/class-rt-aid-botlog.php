@@ -95,6 +95,10 @@ class RT_AID_Botlog {
 	}
 
 	public static function maybe_install() {
+		// is_admin() is also true for anonymous admin-ajax.php calls: only an admin sets this up.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
 		if ( get_option( self::DB_OPTION ) !== self::DB_VER ) {
 			self::install();
 		}
@@ -134,7 +138,7 @@ class RT_AID_Botlog {
 			return;
 		}
 		$path = wp_parse_url( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ), PHP_URL_PATH );
-		if ( is_string( $path ) && in_array( basename( $path ), array( 'llms.txt', 'llms-full.txt' ), true ) ) {
+		if ( is_string( $path ) && in_array( $path, array( '/llms.txt', '/llms-full.txt' ), true ) ) {
 			self::record( 'llms' );
 		}
 	}

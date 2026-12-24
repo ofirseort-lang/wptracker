@@ -71,7 +71,10 @@ class RT_AID_Settings {
 
 		if ( isset( $in['fetch_ip'] ) ) {
 			$ip = trim( sanitize_text_field( (string) $in['fetch_ip'] ) );
-			if ( '' === $ip || filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			// Private and loopback ranges are legitimate (a server reaching itself); link-local (cloud metadata
+			// 169.254.x.x, fe80::) and unspecified addresses are not.
+			$usable = filter_var( $ip, FILTER_VALIDATE_IP ) && ! preg_match( '/^(169\.254\.|fe80:|0\.0\.0\.0$|::$)/i', $ip );
+			if ( '' === $ip || $usable ) {
 				$new['fetch_ip'] = $ip;
 			}
 		}
