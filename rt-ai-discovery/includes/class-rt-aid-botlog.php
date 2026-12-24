@@ -137,8 +137,8 @@ class RT_AID_Botlog {
 		if ( ! self::enabled() || empty( $_SERVER['REQUEST_URI'] ) ) {
 			return;
 		}
-		$path = wp_parse_url( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ), PHP_URL_PATH );
-		if ( is_string( $path ) && in_array( $path, array( '/llms.txt', '/llms-full.txt' ), true ) ) {
+		// Same path rules as the server that answers the request (home path stripped, exact file names).
+		if ( null !== RT_AID_Server::requested() ) {
 			self::record( 'llms' );
 		}
 	}

@@ -73,8 +73,7 @@ class RT_AID_Settings {
 			$ip = trim( sanitize_text_field( (string) $in['fetch_ip'] ) );
 			// Private and loopback ranges are legitimate (a server reaching itself); link-local (cloud metadata
 			// 169.254.x.x, fe80::) and unspecified addresses are not.
-			$usable = filter_var( $ip, FILTER_VALIDATE_IP ) && ! preg_match( '/^(169\.254\.|fe80:|0\.0\.0\.0$|::$)/i', $ip );
-			if ( '' === $ip || $usable ) {
+			if ( '' === $ip || self::is_usable_ip( $ip ) ) {
 				$new['fetch_ip'] = $ip;
 			}
 		}
@@ -93,6 +92,37 @@ class RT_AID_Settings {
 
 		update_option( self::OPTION, $new, true );
 		return $new;
+	}
+
+	/**
+	 * An address the page reader may be pinned to. Private and loopback addresses are
+	 * fine (a server reaching itself). Refused: unspecified (0.x.x.x, ::), link-local
+	 * (169.254.0.0/16 including cloud metadata, fe80::/10) and the IPv4-mapped forms of those.
+	 */
+	public static function is_usable_ip( $ip ) {
+		$ip = (string) $ip;
+		if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			return false;
+		}
+		$bin = @inet_pton( $ip );
+		if ( false === $bin ) {
+			return false;
+		}
+		if ( 16 === strlen( $bin ) && "\0\0\0\0\0\0\0\0\0\0\xff\xff" === substr( $bin, 0, 12 ) ) {
+			$bin = substr( $bin, 12 ); // IPv4-mapped IPv6: judge the IPv4 address inside.
+		}
+		if ( 4 === strlen( $bin ) ) {
+			$a = ord( $bin[0] );
+			$b = ord( $bin[1] );
+			return 0 !== $a && ! ( 169 === $a && 254 === $b );
+		}
+		if ( 16 === strlen( $bin ) ) {
+			if ( str_repeat( "\0", 16 ) === $bin ) {
+				return false;
+			}
+			return ( ( ( ord( $bin[0] ) << 8 ) | ord( $bin[1] ) ) & 0xffc0 ) !== 0xfe80;
+		}
+		return false;
 	}
 
 	private static function int_in( array $in, $key, $min, $max, $fallback ) {

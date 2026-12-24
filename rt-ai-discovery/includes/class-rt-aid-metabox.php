@@ -27,7 +27,7 @@ class RT_AID_Metabox {
 		?>
 		<p>
 			<label>
-				<input type="checkbox" name="rt_llms_exclude" value="1" <?php checked( (bool) get_post_meta( $post->ID, self::EXCLUDE, true ) ); ?>>
+				<input type="checkbox" name="rt_llms_exclude" value="1" <?php checked( (bool) get_post_meta( $post->ID, self::EXCLUDE, true ) ); ?> <?php disabled( (bool) get_post_meta( $post->ID, self::EXCLUDE, true ) && ! current_user_can( 'edit_others_posts' ) ); ?>>
 				Exclude from llms files
 			</label>
 		</p>
@@ -50,6 +50,10 @@ class RT_AID_Metabox {
 
 		$was_excluded = (bool) get_post_meta( $post_id, self::EXCLUDE, true );
 		$exclude      = ! empty( $_POST['rt_llms_exclude'] );
+		// Putting a page back in the files is an editor's call too: an author cannot undo an exclusion.
+		if ( $was_excluded && ! $exclude && ! current_user_can( 'edit_others_posts' ) ) {
+			$exclude = true;
+		}
 		self::set( $post_id, self::EXCLUDE, $exclude );
 
 		// Featuring decides what AI agents are shown first, so it is an editor's call: an

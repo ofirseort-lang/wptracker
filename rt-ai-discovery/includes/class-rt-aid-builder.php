@@ -193,7 +193,10 @@ class RT_AID_Builder {
 		$text = $this->clean_line( wp_strip_all_tags( $text ) );
 		// A description is plain text. Links and Markdown/HTML characters are removed so a
 		// page author cannot put their own links or link syntax into a file that AI agents trust.
-		$text = trim( preg_replace( '/\s+/u', ' ', preg_replace( array( '~(?:https?:)?//\S+~iu', '~www\.\S+~iu', '~[\[\]<>`]~u' ), ' ', $text ) ) );
+		// Control and invisible format characters go first, so a zero-width character cannot split a URL past the filter.
+		$text = preg_replace( '/[\p{Cc}\p{Cf}]/u', '', $text );
+		// "//" counts as a link only at the start of a word, so "09:00//17:00" and "a//b" survive; a closing ")" stays.
+		$text = trim( preg_replace( '/\s+/u', ' ', preg_replace( array( '~(?<![\w/])(?:https?:)?//[^\s)]+~iu', '~(?<![\w.])www\.[^\s)]+~iu', '~[\[\]<>`]~u' ), ' ', $text ) ) );
 		if ( mb_strlen( $text ) > $max ) {
 			$cut  = mb_substr( $text, 0, $max );
 			$pos  = mb_strrpos( $cut, ' ' );
@@ -204,6 +207,10 @@ class RT_AID_Builder {
 
 	/** Collapse whitespace so a value can never break the Markdown structure (FR-11). */
 	private function clean_line( $s ) {
+		$s = (string) $s;
+		if ( ! preg_match( '//u', $s ) ) {
+			$s = mb_convert_encoding( $s, 'UTF-8', 'UTF-8' ); // invalid bytes become "?" instead of emptying the value.
+		}
 		return trim( preg_replace( '/\s+/u', ' ', html_entity_decode( (string) $s, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
 	}
 

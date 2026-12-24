@@ -403,7 +403,7 @@ class RT_AID_Fetcher {
 			return;
 		}
 		$ip = (string) RT_AID_Settings::get()['fetch_ip'];
-		if ( '' === $ip || ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+		if ( '' === $ip || ! RT_AID_Settings::is_usable_ip( $ip ) ) {
 			return;
 		}
 		$host = (string) wp_parse_url( $url, PHP_URL_HOST );

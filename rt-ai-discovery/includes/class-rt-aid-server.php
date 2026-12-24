@@ -77,7 +77,7 @@ class RT_AID_Server {
 	}
 
 	/** @return string|null 'short', 'full' or null when the request is something else. */
-	private static function requested() {
+	public static function requested() {
 		if ( empty( $_SERVER['REQUEST_URI'] ) ) {
 			return null;
 		}
@@ -86,7 +86,14 @@ class RT_AID_Server {
 		if ( ! is_string( $path ) ) {
 			return null;
 		}
-		$path = '/' . ltrim( substr( $path, strlen( rtrim( $base, '/' ) ) ), '/' );
+		$base = rtrim( $base, '/' );
+		if ( '' !== $base ) {
+			if ( 0 !== strpos( $path, $base . '/' ) ) {
+				return null; // not under this site's path: do not serve (or count) by length alone.
+			}
+			$path = substr( $path, strlen( $base ) );
+		}
+		$path = '/' . ltrim( $path, '/' );
 		return self::FILES[ $path ] ?? null;
 	}
 }
