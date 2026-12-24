@@ -37,22 +37,28 @@ class RT_AID_Cache {
 		}
 		try {
 			$builder = new RT_AID_Builder( RT_AID_Settings::get() );
+			$texts   = array();
 			foreach ( self::KEYS as $key ) {
-				$text = $builder->build( $key );
-				$old  = self::get( $key );
+				$texts[ $key ] = $builder->build( $key );
+			}
+			// llms-full.txt lists every page and is never meant to shrink much. If most pages dropped
+			// out at once (page reads are stale after a read-mode change or an update), keep serving
+			// both old files until the nightly pass has read the pages again. llms.txt is curated, so
+			// its size is not compared: it is allowed to shrink when the curation changes.
+			$old_full = self::get( 'full' );
+			if ( $old_full && ! self::plausible( $old_full['text'], $texts['full'] ) ) {
+				update_option( 'rt_llms_refused', array( 'time' => time(), 'old' => self::entries( $old_full['text'] ), 'new' => self::entries( $texts['full'] ) ), false );
+				return true;
+			}
+			delete_option( 'rt_llms_refused' );
+			foreach ( self::KEYS as $key ) {
+				$old = self::get( $key );
 				// Keep the old timestamp when nothing changed, so ETag and
 				// Last-Modified stay stable (FR-17).
-				if ( $old && $old['hash'] === md5( $text ) ) {
+				if ( $old && $old['hash'] === md5( $texts[ $key ] ) ) {
 					continue;
 				}
-				if ( $old && ! self::plausible( $old['text'], $text ) ) {
-					// Most pages dropped out at once (page reads are stale after a read-mode change or an
-					// update): keep serving the old file until the nightly pass has read the pages again.
-					update_option( 'rt_llms_refused', array( 'time' => time(), 'file' => $key, 'old' => self::entries( $old['text'] ), 'new' => self::entries( $text ) ), false );
-					continue;
-				}
-				delete_option( 'rt_llms_refused' );
-				self::put( $key, $text );
+				self::put( $key, $texts[ $key ] );
 			}
 		} finally {
 			self::unlock();
