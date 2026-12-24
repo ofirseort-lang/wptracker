@@ -120,6 +120,14 @@ class RT_AID_Settings {
 			}
 			if ( "\0\x64\xff\x9b\0\0\0\0\0\0\0\0" === substr( $bin, 0, 12 ) ) {
 				$bin = substr( $bin, 12 ); // NAT64: judge the IPv4 address inside.
+			} elseif ( "\0\x64\xff\x9b\0\x01" === substr( $bin, 0, 6 ) ) {
+				return false; // 64:ff9b:1::/48, local-use NAT64.
+			} elseif ( "\0\0\0\0\0\0\0\0\xff\xff\0\0" === substr( $bin, 0, 12 ) ) {
+				return self::is_usable_ip( inet_ntop( substr( $bin, 12 ) ) ); // SIIT ::ffff:0:a.b.c.d.
+			} elseif ( "\x20\x02" === substr( $bin, 0, 2 ) ) {
+				return self::is_usable_ip( inet_ntop( substr( $bin, 2, 4 ) ) ); // 6to4: the IPv4 address is in bytes 2-5.
+			} elseif ( "\x20\x01\0\0" === substr( $bin, 0, 4 ) ) {
+				return self::is_usable_ip( inet_ntop( ~substr( $bin, 12, 4 ) ) ); // Teredo: client IPv4 is the last 4 bytes, inverted.
 			} else {
 				$w = ( ord( $bin[0] ) << 8 ) | ord( $bin[1] );
 				if ( ( $w & 0xffc0 ) === 0xfe80 || ( $w & 0xffc0 ) === 0xfec0 ) {

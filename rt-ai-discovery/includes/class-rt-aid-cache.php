@@ -41,13 +41,14 @@ class RT_AID_Cache {
 			foreach ( self::KEYS as $key ) {
 				$texts[ $key ] = $builder->build( $key );
 			}
-			// llms-full.txt lists every page and is never meant to shrink much. If most pages dropped
-			// out at once (page reads are stale after a read-mode change or an update), keep serving
-			// both old files until the nightly pass has read the pages again. llms.txt is curated, so
-			// its size is not compared: it is allowed to shrink when the curation changes.
-			$old_full = self::get( 'full' );
-			if ( $old_full && ! self::plausible( $old_full['text'], $texts['full'] ) ) {
-				update_option( 'rt_llms_refused', array( 'time' => time(), 'old' => self::entries( $old_full['text'] ), 'new' => self::entries( $texts['full'] ) ), false );
+			// Refuse only the one situation this guard is for: most pages are "not read yet" (page reads
+			// are stale after a read-mode change or an update), which would publish a near-empty file.
+			// Removals (unpublish, exclude, a post type switched off) are never refused. The old files
+			// stay until the nightly pass or "Read next pages now" has read the pages again.
+			$stats = $builder->stats();
+			if ( self::get( 'full' ) && $stats['candidates'] >= 20 && $stats['unread'] * 2 > $stats['candidates'] && ! apply_filters( 'rt_aid_allow_stale_build', false, $stats ) ) {
+				update_option( 'rt_llms_refused', array( 'time' => time(), 'unread' => $stats['unread'], 'candidates' => $stats['candidates'] ), false );
+				set_transient( 'rt_llms_build_failed', 1, 5 * MINUTE_IN_SECONDS );
 				return true;
 			}
 			delete_option( 'rt_llms_refused' );
@@ -64,20 +65,6 @@ class RT_AID_Cache {
 			self::unlock();
 		}
 		return true;
-	}
-
-	private static function entries( $text ) {
-		return (int) preg_match_all( '/^- \[/m', (string) $text );
-	}
-
-	/** A new file that lost more than half of the entries of a real one is not trusted. */
-	private static function plausible( $old_text, $new_text ) {
-		$old = self::entries( $old_text );
-		$new = self::entries( $new_text );
-		if ( $old < 20 || $new * 2 >= $old ) {
-			return true;
-		}
-		return (bool) apply_filters( 'rt_aid_allow_shrink', false, $old, $new );
 	}
 
 	private static function lock() {

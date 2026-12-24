@@ -18,8 +18,6 @@ foreach ( array(
 	'rt_llms_snapshot',
 	'rt_llms_log',
 	'rt_llms_refused',
-	'_transient_rt_llms_build_failed',
-	'_transient_timeout_rt_llms_build_failed',
 	'rt_aid_robots',
 	'rt_aid_botlog',
 	'rt_aid_botlog_db',
@@ -31,6 +29,7 @@ foreach ( array( '_rt_llms_meta', '_rt_llms_exclude', '_rt_llms_featured' ) as $
 	delete_post_meta_by_key( $meta_key );
 }
 
+delete_transient( 'rt_llms_build_failed' );
 wp_clear_scheduled_hook( 'rt_llms_nightly' );
 wp_clear_scheduled_hook( 'rt_llms_nightly_more' );
 wp_clear_scheduled_hook( 'rt_aid_botlog_prune' );

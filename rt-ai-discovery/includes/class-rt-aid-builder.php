@@ -22,8 +22,19 @@ class RT_AID_Builder {
 		$this->settings = $settings;
 	}
 
+	/** @var int Published, not excluded pages seen by the last build, and how many of them are still unread. */
+	private $candidates = 0;
+	private $unread     = 0;
+
+	/** @return array{candidates:int,unread:int} */
+	public function stats() {
+		return array( 'candidates' => $this->candidates, 'unread' => $this->unread );
+	}
+
 	public function build( $which ) {
-		$full = ( 'full' === $which );
+		$full             = ( 'full' === $which );
+		$this->candidates = 0;
+		$this->unread     = 0;
 		$out  = array();
 
 		$out[] = '# ' . $this->clean_line( $this->settings['title'] ) . ( $full ? ' (full)' : '' );
@@ -85,7 +96,20 @@ class RT_AID_Builder {
 					'update_post_term_cache' => false,
 				)
 			);
-			$posts = array_values( array_filter( $posts, array( $this, 'included' ) ) );
+			$listed = array();
+			foreach ( $posts as $post ) {
+				$reason = $this->reason( $post );
+				if ( 'excluded in the page meta box' !== $reason ) {
+					++$this->candidates;
+					if ( 'not read yet' === $reason ) {
+						++$this->unread;
+					}
+				}
+				if ( '' === $reason ) {
+					$listed[] = $post;
+				}
+			}
+			$posts = $listed;
 			if ( $posts ) {
 				$groups[ $obj->labels->name ] = $full ? array( 'posts' => $posts, 'omitted' => 0 ) : $this->curate( $posts );
 			}
@@ -177,6 +201,12 @@ class RT_AID_Builder {
 		$title = $this->clean_line( get_the_title( $post ) );
 		$title = str_replace( array( '[', ']' ), array( '(', ')' ), $title );
 		$title = $this->plain( $title, 200 );
+		if ( '' === $title ) { // nothing usable left after cleaning: fall back to the slug.
+			$title = $this->plain( rawurldecode( (string) $post->post_name ), 100 );
+		}
+		if ( '' === $title ) {
+			$title = (string) $post->ID;
+		}
 		$line  = '- [' . $title . '](' . $this->url( get_permalink( $post ) ) . ')';
 		$desc  = $this->description( $post, $full ? (int) $this->settings['len_full'] : (int) $this->settings['len_short'] );
 		return '' === $desc ? $line : $line . ': ' . $desc;
@@ -208,8 +238,9 @@ class RT_AID_Builder {
 	/**
 	 * Plain text for a single line of the file. Used for descriptions and titles, which authors
 	 * control: removes links, Markdown/HTML characters, backslashes and invisible or control
-	 * characters (zero-width joiners stay so emoji sequences survive; a zero-width character
-	 * cannot hide a link from the filter because it is not allowed to split one: see below).
+	 * characters. Zero-width joiners between letters or link characters are removed too (so they
+	 * cannot be used to split "https://"); a joiner next to anything else stays, which keeps emoji
+	 * sequences intact. (Persian text loses its ZWNJ: this site is Hebrew.)
 	 *
 	 * @param string $text Already passed through clean_line().
 	 * @param int    $cap  Maximum length in characters, 0 for none.
@@ -218,7 +249,7 @@ class RT_AID_Builder {
 		// Control and invisible format characters go first, except ZWJ/ZWNJ (emoji, Persian).
 		$text = preg_replace( '/(?![\x{200C}\x{200D}])[\p{Cc}\p{Cf}]/u', '', (string) $text );
 		// ZWJ/ZWNJ inside a link are dropped too, so they cannot be used to split "https://".
-		$text = preg_replace( '~(?<=[:/.\w])[\x{200C}\x{200D}](?=[:/.\w])~u', '', $text );
+		$text = preg_replace( '~(?<=[:/.\w])[\x{200C}\x{200D}]+(?=[:/.\w])~u', '', $text );
 		// "//" counts as a link only at the start of a word, so "09:00//17:00" and "a//b" survive; a closing ")" stays.
 		$text = preg_replace( array( '~(?<![\w/])(?:https?:)?//[^\s)]+~iu', '~(?<![\w.])www\.[^\s)]+~iu', '~[\[\]<>`\\\\]~u' ), ' ', $text );
 		$text = trim( preg_replace( '/\s+/u', ' ', $text ) );
@@ -229,14 +260,9 @@ class RT_AID_Builder {
 	private function clean_line( $s ) {
 		$s = (string) $s;
 		if ( ! preg_match( '//u', $s ) ) {
-			// Invalid UTF-8 must not empty the value or fatal on a host without mbstring.
-			if ( function_exists( 'mb_convert_encoding' ) ) {
-				$s = mb_convert_encoding( $s, 'UTF-8', 'UTF-8' );
-			} elseif ( function_exists( 'iconv' ) ) {
-				$s = (string) @iconv( 'UTF-8', 'UTF-8//IGNORE', $s );
-			} else {
-				$s = '';
-			}
+			// Invalid UTF-8 must not empty the value, and must not need mbstring or iconv: PHP itself swaps the
+			// bad bytes for U+FFFD, and the decode undoes only the escaping done here.
+			$s = htmlspecialchars_decode( htmlspecialchars( $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' ), ENT_QUOTES );
 		}
 		return trim( preg_replace( '/\s+/u', ' ', html_entity_decode( (string) $s, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
 	}

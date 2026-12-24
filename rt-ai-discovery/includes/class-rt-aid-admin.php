@@ -102,8 +102,8 @@ class RT_AID_Admin {
 		<div class="wrap">
 			<h1>RT AI Discovery</h1>
 			<?php $refused = get_option( 'rt_llms_refused' ); ?>
-			<?php if ( is_array( $refused ) && isset( $refused['old'], $refused['new'], $refused['time'] ) ) : ?>
-				<div class="notice notice-warning"><p><strong>The files were not updated.</strong> The last rebuild (<?php echo esc_html( wp_date( 'Y-m-d H:i', (int) $refused['time'] ) ); ?>) would have cut llms-full.txt from <?php echo (int) $refused['old']; ?> to <?php echo (int) $refused['new']; ?> entries, which usually means most pages are not read yet (after a change of read mode or an update). The previous files are still served. Read the pages (Status tab) and rebuild; the notice disappears after a rebuild that is accepted.</p></div>
+			<?php if ( is_array( $refused ) && isset( $refused['unread'], $refused['candidates'], $refused['time'] ) ) : ?>
+				<div class="notice notice-warning"><p><strong>The files were not updated.</strong> At the last rebuild (<?php echo esc_html( wp_date( 'Y-m-d H:i', (int) $refused['time'] ) ); ?>) <?php echo (int) $refused['unread']; ?> of <?php echo (int) $refused['candidates']; ?> pages were not read yet (this happens after a change of read mode or an update), so the new files would have been nearly empty. The previous files are still served, including any page unpublished since then. Read the pages with "Read next pages now" (Status tab) or wait for the nightly job; the files update by themselves once most pages are read.</p></div>
 			<?php endif; ?>
 			<nav class="nav-tab-wrapper">
 				<?php foreach ( $tabs as $key => $label ) : ?>
@@ -139,9 +139,9 @@ class RT_AID_Admin {
 			<?php if ( $fetched ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php echo $complete ? 'All pages have been read and the files were rebuilt.' : 'Read the next batch of pages. More are waiting: click again, or leave it to the background job.'; ?></p></div>
 			<?php endif; ?>
-			<?php if ( $saved ) : ?>
+			<?php if ( $saved && ! get_option( 'rt_llms_refused' ) ) : ?>
 				<div class="notice notice-success is-dismissible"><p>Settings saved and files rebuilt.</p></div>
-			<?php elseif ( $regenerated ) : ?>
+			<?php elseif ( $regenerated && ! get_option( 'rt_llms_refused' ) ) : ?>
 				<div class="notice notice-success is-dismissible"><p>Files rebuilt.</p></div>
 			<?php endif; ?>
 
